@@ -1,0 +1,1 @@
+window.NX = { API: "https://deargormint-api.azurewebsites.net/api", DATA: "https://deargormintstor.z29.web.core.windows.net/next", KEY: "AIzaSyA_1bwdijY3zqi0eEAUPW3Az-Xl8AUQlGM", AUTH_DOMAIN: "deargormint-next.firebaseapp.com" };
