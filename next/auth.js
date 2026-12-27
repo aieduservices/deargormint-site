@@ -27,6 +27,8 @@ export function user() {
 }
 
 export function signout() {
+  const value = user();
+  if (value?.own && value.refreshToken) ours("signout", { refreshToken: value.refreshToken }).catch(() => {});
   localStorage.removeItem(key);
   current = null;
   window.dispatchEvent(new Event("nx-auth"));
@@ -79,6 +81,33 @@ async function firebase(action, body) {
   return data;
 }
 
+// Sessions of our own server. Google people get one, so they do not use up Firebase's daily limit.
+async function ours(action, body, bearer) {
+  const headers = { "Content-Type": "application/json" };
+  if (bearer) headers.Authorization = "Bearer " + bearer;
+  const response = await fetch(configured("API") + "/v2/auth/" + action, {
+    method: "POST",
+    headers,
+    body: JSON.stringify(body),
+    keepalive: action === "signout",
+  });
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) {
+    const text = response.status === 409 ? "This email already has a password account. Sign in with your password." : firebaseError();
+    throw Object.assign(Error(text), { status: response.status });
+  }
+  return data;
+}
+
+function usesGoogle(idToken) {
+  try {
+    const part = idToken.split(".")[1].replace(/-/g, "+").replace(/_/g, "/");
+    return !!JSON.parse(atob(part)).firebase?.identities?.["google.com"];
+  } catch {
+    return false;
+  }
+}
+
 export async function token(force = false) {
   const value = user();
   if (!value) return "";
@@ -89,6 +118,14 @@ export async function token(force = false) {
       if (mock()) return { ...value, idToken: "mock-token", expires: Date.now() + 3600000 };
       const k = configured("KEY");
       if (!k) return value;
+      if (value.own) {
+        const next = await ours("refresh", { refreshToken: value.refreshToken }).catch((error) => {
+          if (error.status !== 401) throw error;
+          signout();
+          throw Error("Please sign in again.");
+        });
+        return { ...value, idToken: next.idToken, expires: Date.now() + Number(next.expiresIn) * 1000 };
+      }
       const response = await fetch("https://securetoken.googleapis.com/v1/token?key=" + encodeURIComponent(k), {
         method: "POST",
         headers: { "Content-Type": "application/x-www-form-urlencoded" },
@@ -98,6 +135,10 @@ export async function token(force = false) {
       if (!response.ok) {
         if (response.status === 400) signout();
         throw Error("Please sign in again.");
+      }
+      if (usesGoogle(data.id_token)) {
+        const mine = await ours("exchange", {}, data.id_token).catch(() => null);
+        if (mine) return { ...mine, displayName: mine.displayName || value.displayName, expires: Date.now() + Number(mine.expiresIn) * 1000 };
       }
       return {
         ...value,
@@ -212,8 +253,21 @@ async function google() {
   if (mock()) return firebase("signInWithIdp", { email: "google@example.test" });
   const clientId = await googleClientId();
   if (!clientId) throw Error("Google sign-in is not available yet.");
-  if (!appBridge()) return webGoogle();
+  if (!appBridge()) {
+    const data = await webGoogle();
+    return ours("exchange", {}, data.idToken).catch(() => data);
+  }
   const idToken = await appGoogleToken(clientId);
+  try {
+    return await ours("google", { idToken });
+  } catch (error) {
+    // Until our own sign-in is switched on, the server answers 404 or 503.
+    if (error.status !== 404 && error.status !== 503) throw error;
+    return firebaseGoogle(idToken);
+  }
+}
+
+async function firebaseGoogle(idToken) {
   const data = await firebase("signInWithIdp", {
     postBody: "id_token=" + encodeURIComponent(idToken) + "&providerId=google.com",
     requestUri: authHandler(),
@@ -346,6 +400,7 @@ export function auth(mode = "signin") {
 
 export async function lookup() {
   if (!user()) return null;
+  if (user().own) return { emailVerified: true };
   const data = await firebase("lookup", { idToken: await token() });
   return data.users?.[0] || null;
 }
@@ -467,13 +522,23 @@ export async function deleteAccount() {
 export async function deleteAccountConfirm() {
   const api = await import("/next/api.js?v=15");
   try {
-    await api.del("/v2/me", { auth: true });
+    const value = user();
+    let login = null;
+    if (value.own && value.firebase) {
+      // An older Firebase login exists too, and only Google can prove whose it is.
+      login = appBridge() ? await firebaseGoogle(await appGoogleToken(await googleClientId())) : await webGoogle();
+      if ((login.email || "").toLowerCase() !== value.email.toLowerCase()) throw Error("Choose the Google account you use here.");
+    }
+    const bearer = await token(value.own);
     const app = await fetch(configured("APP") + "/me", {
       method: "DELETE",
-      headers: { Authorization: "Bearer " + (await token()) },
+      headers: { Authorization: "Bearer " + bearer },
     });
     if (!app.ok && app.status !== 404) throw Error("Your account was not fully deleted. Try again.");
-    await firebase("delete", { idToken: await token() });
+    // The feed server also ends the session, so it comes after everything that needs one.
+    await api.del("/v2/me", { auth: true });
+    if (!value.own) await firebase("delete", { idToken: await token() });
+    else if (login) await firebase("delete", { idToken: login.idToken });
     signout();
     closeSheet();
   } catch (error) {

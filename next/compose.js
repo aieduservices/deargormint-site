@@ -506,7 +506,7 @@ export async function uploadMedia(file, kind, onProgress) {
   await new Promise((resolve, reject) => {
     const request = new XMLHttpRequest();
     request.open("PUT", media.put);
-    request.setRequestHeader("x-ms-blob-type", "BlockBlob");
+    if (/\.windows\.net\//.test(media.put)) request.setRequestHeader("x-ms-blob-type", "BlockBlob");
     request.setRequestHeader("Content-Type", type);
     request.upload.onprogress = (event) => event.lengthComputable && onProgress?.(event.loaded / event.total);
     request.onload = () => (request.status < 300 ? resolve() : reject(Error("Could not upload media.")));
