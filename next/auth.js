@@ -303,9 +303,53 @@ async function authenticate(mode, form) {
   if (mock()) return signedIn(await firebase("signInWithPassword", { email }), "Signed in.");
   if (mode === "reset") return enterCode(await ours("reset", { email }));
   if (password.length < 8) throw Error("Use a password with at least 8 characters.");
-  const data = await ours("email", { email, password });
-  if (data.ticket) return enterCode(data);
+  const data = await ours("email", { email, password, links: true });
+  if (data.ticket) return data.link ? openLink(data) : enterCode(data);
   await signedIn(data, "Signed in.");
+}
+
+// A new address: waits until the mailed link was opened. Whoever does not get it can ask for a code.
+function openLink({ ticket, email }) {
+  sheet(
+    html`<div class="sheet-head">
+        <span class="eyebrow">YOUR ACCOUNT</span>
+        <h2 id="sheet-title">Check your email.</h2>
+        <p>We sent a link to ${esc(email)}. Open it, then come back here. Look in spam too.</p>
+      </div>
+      <p class="muted" id="link-wait" role="status">Waiting for you to open the link…</p>
+      <p class="error" id="auth-error" role="status"></p>
+      <div class="auth-links"><button id="link-code">No email? Send a code instead</button></div>`,
+    () => (pending = []),
+  );
+  const box = document.querySelector("#link-wait");
+  const look = async () => {
+    if (!box.isConnected) return;
+    try {
+      const data = await ours("code", { ticket });
+      if (!box.isConnected) return;
+      if (!data.pending) return await signedIn(data, "Signed in.");
+    } catch (error) {
+      if (error.status === 410) {
+        box.textContent = "This link no longer works. Close this and start again.";
+        return;
+      }
+    }
+    setTimeout(look, 4000);
+  };
+  setTimeout(look, 4000);
+  document.querySelector("#link-code").onclick = async (event) => {
+    const button = event.currentTarget;
+    button.disabled = true;
+    try {
+      const data = await ours("resend", { ticket });
+      if (data.link) toast("A new link is on its way.");
+      else enterCode({ ticket, email });
+    } catch (error) {
+      document.querySelector("#auth-error").textContent = error.message;
+    } finally {
+      button.disabled = false;
+    }
+  };
 }
 
 function enterCode({ ticket, email, newPassword }) {
