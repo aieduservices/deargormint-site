@@ -246,7 +246,7 @@ function about() {
           <h3>Your data</h3>
           <p>Reading needs no account. “Locate me” works inside your browser; your coordinates are not sent to us.</p>
           <p>
-            An account needs an email address, which Google Firebase keeps for sign-in. It is never shown. Your name,
+            An account needs an email address, which our own server keeps for sign-in. It is never shown. Your name,
             handle, posts, comments, photos and the home district you choose are public.
           </p>
           <p>

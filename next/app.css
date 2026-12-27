@@ -1295,6 +1295,10 @@ a:hover {
   font-weight: 600;
   font-size: 15px;
 }
+.gis {
+  min-height: 44px;
+  color-scheme: light;
+}
 .google-btn:disabled {
   opacity: 0.6;
 }

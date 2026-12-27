@@ -48,6 +48,10 @@ function firebaseError(code) {
     TOO_MANY_ATTEMPTS_TRY_LATER: "Too many attempts. Try again later.",
     INVALID_IDP_RESPONSE: "Google sign-in did not complete. Try again.",
     OPERATION_NOT_ALLOWED: "Google sign-in is not available yet.",
+    USE_GOOGLE: "This email already uses Google here. Continue with Google.",
+    BAD_CODE: "That code is not right. Check the email and try again.",
+    CODE_EXPIRED: "This code no longer works. Send a new code or start again.",
+    MAIL_FAILED: "The email could not be sent. Try again in a minute.",
   };
   return errors[code] || "Could not complete this request. Try again.";
 }
@@ -93,8 +97,8 @@ async function ours(action, body, bearer) {
   });
   const data = await response.json().catch(() => ({}));
   if (!response.ok) {
-    const text = response.status === 409 ? "This email already has a password account. Sign in with your password." : firebaseError();
-    throw Object.assign(Error(text), { status: response.status });
+    const taken = "This email already has a password account. Sign in with your password.";
+    throw Object.assign(Error(data.error === "EMAIL_EXISTS" ? taken : firebaseError(data.error)), { status: response.status });
   }
   return data;
 }
@@ -168,23 +172,38 @@ export function ensure() {
 const sendVerification = (idToken) =>
   firebase("sendOobCode", { requestType: "VERIFY_EMAIL", idToken, continueUrl: "https://deargormint.com/next" });
 
-// Google sign-in. The client ID comes from the Firebase project itself, so the button appears as soon as
-// the Google provider is switched on there, with nothing else to deploy.
-const SDK = "https://www.gstatic.com/firebasejs/13.5.1/";
-let googleClient = null;
-let sdk = null;
+// Google sign-in goes through Google's own button and our server. Firebase is only asked to prove or remove an older login.
+let gis = null;
 
-// Firebase only accepts its own domain here (deargormint.com is served by another Hosting project).
 const authHandler = () => `https://${configured("AUTH_DOMAIN") || location.host}/__/auth/handler`;
 
-export function googleClientId() {
-  if (mock()) return Promise.resolve("mock-client.apps.googleusercontent.com");
-  if (!googleClient) {
-    googleClient = firebase("createAuthUri", { providerId: "google.com", continueUri: authHandler() })
-      .then((data) => new URL(data.authUri).searchParams.get("client_id") || "")
-      .catch(() => "");
+export const googleClientId = () => (mock() ? "mock-client.apps.googleusercontent.com" : configured("GOOGLE"));
+
+function loadGis() {
+  if (!gis) {
+    gis = new Promise((resolve, reject) => {
+      const script = document.createElement("script");
+      script.src = "https://accounts.google.com/gsi/client";
+      script.onload = () => (window.google?.accounts?.id ? resolve(window.google.accounts.id) : reject(Error("blocked")));
+      script.onerror = () => reject(Error("blocked"));
+      document.head.append(script);
+    });
+    gis.catch(() => (gis = null));
   }
-  return googleClient;
+  return gis;
+}
+
+// Draws Google's button in the slot. Each choice of an account gives a Google ID token.
+async function googleButton(slot, chosen) {
+  const id = await loadGis();
+  if (!slot.isConnected) return;
+  id.initialize({ client_id: googleClientId(), callback: (reply) => chosen(reply.credential) });
+  id.renderButton(slot, {
+    theme: "outline",
+    size: "large",
+    text: "continue_with",
+    width: Math.min(400, Math.max(200, Math.floor(slot.clientWidth) || 320)),
+  });
 }
 
 // Inside the Android app, Google refuses sign-in pages in a WebView, so the app signs in natively and hands
@@ -212,59 +231,11 @@ function appGoogleToken(clientId) {
   });
 }
 
-function loadSdk() {
-  if (!sdk) {
-    sdk = Promise.all([import(SDK + "firebase-app.js"), import(SDK + "firebase-auth.js")]).then(([app, mod]) => {
-      const instance = app.initializeApp(
-        { apiKey: configured("KEY"), authDomain: configured("AUTH_DOMAIN") },
-        "nx-google",
-      );
-      // Tokens live in our own storage (nx-auth), not in a second copy kept by the SDK.
-      const auth = mod.initializeAuth(instance, {
-        persistence: mod.inMemoryPersistence,
-        popupRedirectResolver: mod.browserPopupRedirectResolver,
-      });
-      return { auth, mod };
-    });
-    sdk.catch(() => (sdk = null));
-  }
-  return sdk;
-}
-
-async function webGoogle() {
-  const { auth, mod } = await loadSdk();
-  const provider = new mod.GoogleAuthProvider();
-  provider.setCustomParameters({ prompt: "select_account" });
-  const { user: account } = await mod.signInWithPopup(auth, provider);
-  const result = await account.getIdTokenResult();
-  const data = {
-    idToken: result.token,
-    refreshToken: account.refreshToken,
-    expiresIn: String(Math.max(60, Math.floor((Date.parse(result.expirationTime) - Date.now()) / 1000))),
-    localId: account.uid,
-    email: account.email,
-    displayName: account.displayName,
-  };
-  await mod.signOut(auth).catch(() => {});
-  return data;
-}
-
 async function google() {
   if (mock()) return firebase("signInWithIdp", { email: "google@example.test" });
-  const clientId = await googleClientId();
+  const clientId = googleClientId();
   if (!clientId) throw Error("Google sign-in is not available yet.");
-  if (!appBridge()) {
-    const data = await webGoogle();
-    return ours("exchange", {}, data.idToken).catch(() => data);
-  }
-  const idToken = await appGoogleToken(clientId);
-  try {
-    return await ours("google", { idToken });
-  } catch (error) {
-    // Until our own sign-in is switched on, the server answers 404 or 503.
-    if (error.status !== 404 && error.status !== 503) throw error;
-    return firebaseGoogle(idToken);
-  }
+  return ours("google", { idToken: await appGoogleToken(clientId) });
 }
 
 async function firebaseGoogle(idToken) {
@@ -295,48 +266,93 @@ const GOOGLE_G = `<svg width="18" height="18" viewBox="0 0 48 48" aria-hidden="t
 
 function showGoogle() {
   const slot = document.querySelector("#google-slot");
-  if (!slot) return;
-  // In an older app without the native bridge a popup cannot work, so offer email only.
+  if (!slot || !googleClientId()) return;
+  // In an older app without the native bridge Google refuses to sign in, so offer email only.
   if (inApp() && !appBridge() && !mock()) return;
-  googleClientId().then((clientId) => {
-    if (!clientId || !slot.isConnected) return;
-    if (!appBridge() && !mock()) loadSdk().catch(() => {}); // popups must open straight from the tap, so load the SDK now
-    slot.innerHTML = `<button type="button" class="google-btn" id="google-btn">${GOOGLE_G}<span>Continue with Google</span></button><div class="or"><span>or use email</span></div>`;
-    slot.querySelector("#google-btn").onclick = async (event) => {
-      const button = event.currentTarget;
-      button.disabled = true;
-      try {
-        await signedIn(await google(), "Signed in with Google.");
-      } catch (error) {
-        const code = error.code || "";
-        if (!error.quiet && !/popup-closed|cancelled-popup/.test(code)) {
-          const box = document.querySelector("#auth-error");
-          if (box) box.textContent = /popup-blocked/.test(code) ? "Allow pop-ups for this site, then try again." : error.message;
-        }
-      } finally {
-        button.disabled = false;
-      }
-    };
-  });
+  const failed = (error) => {
+    const box = document.querySelector("#auth-error");
+    if (box && !error.quiet) box.textContent = error.message;
+  };
+  if (!appBridge() && !mock()) {
+    slot.innerHTML = `<div class="gis"></div><div class="or"><span>or use email</span></div>`;
+    googleButton(slot.querySelector(".gis"), (idToken) =>
+      ours("google", { idToken })
+        .then((data) => signedIn(data, "Signed in with Google."))
+        .catch(failed),
+    ).catch(() => (slot.innerHTML = ""));
+    return;
+  }
+  slot.innerHTML = `<button type="button" class="google-btn" id="google-btn">${GOOGLE_G}<span>Continue with Google</span></button><div class="or"><span>or use email</span></div>`;
+  slot.querySelector("#google-btn").onclick = async (event) => {
+    const button = event.currentTarget;
+    button.disabled = true;
+    try {
+      await signedIn(await google(), "Signed in with Google.");
+    } catch (error) {
+      failed(error);
+    } finally {
+      button.disabled = false;
+    }
+  };
 }
 
 async function authenticate(mode, form) {
   const fd = new FormData(form);
   const email = fd.get("email");
   const password = fd.get("password");
-  if (mode === "reset") {
-    await firebase("sendOobCode", { requestType: "PASSWORD_RESET", email });
-    toast("If an account exists, a reset link has been sent.");
-    return;
-  }
+  if (mock()) return signedIn(await firebase("signInWithPassword", { email }), "Signed in.");
+  if (mode === "reset") return enterCode(await ours("reset", { email }));
   if (password.length < 8) throw Error("Use a password with at least 8 characters.");
-  const data = await firebase(mode === "signup" ? "signUp" : "signInWithPassword", {
-    email,
-    password,
-    returnSecureToken: true,
-  });
-  if (mode === "signup") await sendVerification(data.idToken).catch(() => {});
-  await signedIn(data, mode === "signup" ? "Account created. Check your email to verify it." : "Signed in.");
+  const data = await ours("email", { email, password });
+  if (data.ticket) return enterCode(data);
+  await signedIn(data, "Signed in.");
+}
+
+function enterCode({ ticket, email, newPassword }) {
+  sheet(
+    html`<div class="sheet-head">
+        <span class="eyebrow">YOUR ACCOUNT</span>
+        <h2 id="sheet-title">Check your email.</h2>
+        <p>We sent a 6-digit code to ${esc(email)}. It works for 15 minutes. Look in spam too.</p>
+      </div>
+      <form id="code-form">
+        <label
+          >6-digit code<input name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" required />
+        </label>
+        ${newPassword
+          ? html`<label
+              >New password<input name="password" type="password" required minlength="8" autocomplete="new-password" placeholder="At least 8 characters"
+            /></label>`
+          : ""}
+        <p class="error" id="auth-error" role="status"></p>
+        <button class="primary" type="submit">Continue ${icon("arrow", 17)}</button>
+      </form>
+      <div class="auth-links"><button id="code-again">Send a new code</button></div>`,
+    () => (pending = []),
+  );
+  const attempt = async (button, work) => {
+    button.disabled = true;
+    try {
+      await work();
+    } catch (error) {
+      const box = document.querySelector("#auth-error");
+      if (box) box.textContent = error.message;
+    } finally {
+      button.disabled = false;
+    }
+  };
+  document.querySelector("#code-form").onsubmit = (event) => {
+    event.preventDefault();
+    const fd = new FormData(event.target);
+    attempt(event.target.querySelector("[type=submit]"), async () =>
+      signedIn(await ours("code", { ticket, code: fd.get("code"), password: fd.get("password") }), "Signed in."),
+    );
+  };
+  document.querySelector("#code-again").onclick = (event) =>
+    attempt(event.currentTarget, async () => {
+      await ours("resend", { ticket });
+      toast("A new code is on its way.");
+    });
 }
 
 export function auth(mode = "signin") {
@@ -371,7 +387,7 @@ export function auth(mode = "signin") {
           : ""}
         <p class="error" id="auth-error" role="status"></p>
         <button class="primary" type="submit">
-          ${mode === "signup" ? "Create account" : mode === "reset" ? "Send reset link" : "Sign in"}
+          ${mode === "signup" ? "Create account" : mode === "reset" ? "Send code" : "Sign in"}
           ${icon("arrow", 17)}
         </button>
       </form>
@@ -473,7 +489,7 @@ export async function account() {
       <div class="auth-links">
         ${value?.app
           ? html`<p class="muted">You are signed in through the app. Sign out or delete your account on its Me page.</p>`
-          : html`<button data-action="verify">Resend verification email</button>
+          : html`${value?.own ? "" : html`<button data-action="verify">Resend verification email</button>`}
               <button data-action="signout">Sign out</button>
               <button class="danger" data-action="delete-account">Delete account</button>`}
       </div>`,
@@ -519,14 +535,32 @@ export async function deleteAccount() {
   );
 }
 
+// An older Firebase login exists too, and only Google can prove whose it is.
+function confirmWithGoogle() {
+  if (appBridge()) return appGoogleToken(googleClientId());
+  return new Promise((resolve, reject) => {
+    sheet(
+      html`<div class="sheet-head">
+          <h2 id="sheet-title">Confirm it is you.</h2>
+          <p>Choose the Google account you use here. Your account is then deleted.</p>
+        </div>
+        <div id="google-confirm"></div>
+        <div class="auth-links"><button data-action="close-sheet">Cancel</button></div>`,
+      () => reject(Object.assign(Error("Your account was not deleted."), { quiet: true })),
+    );
+    googleButton(document.querySelector("#google-confirm"), resolve).catch(() =>
+      reject(Error("Google could not be reached. Try again.")),
+    );
+  });
+}
+
 export async function deleteAccountConfirm() {
   const api = await import("/next/api.js?v=15");
   try {
     const value = user();
     let login = null;
     if (value.own && value.firebase) {
-      // An older Firebase login exists too, and only Google can prove whose it is.
-      login = appBridge() ? await firebaseGoogle(await appGoogleToken(await googleClientId())) : await webGoogle();
+      login = await firebaseGoogle(await confirmWithGoogle());
       if ((login.email || "").toLowerCase() !== value.email.toLowerCase()) throw Error("Choose the Google account you use here.");
     }
     const bearer = await token(value.own);
