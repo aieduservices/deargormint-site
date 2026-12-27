@@ -259,6 +259,7 @@ function about() {
             community (CC0). MPs and MLAs: Digital Sansad and PRS Legislative Research (CC BY 4.0). Every record shows
             its own source and date.
           </p>
+          <a class="portal" href="https://x.com/AiEduServices" target="_blank" rel="me noopener">Follow us on X ${icon("external", 16)}</a>
           <a class="portal" href="/privacy">Privacy ${icon("external", 16)}</a>
           ${/DearGormintApp/.test(navigator.userAgent)
             ? "" // donations are not offered inside the Android app (Google Play rules)
