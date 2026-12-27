@@ -498,7 +498,7 @@ function timeline(root, categories, profile) {
           <header class="vx-head"><span class="vx-avatar">📌</span><div><b>Pinned · Dear Gormint team</b><small>A note from us</small></div>
             <button type="button" class="vx-x" aria-label="Hide this note">×</button></header>
           <p class="vx-text vx-full"><b>${esc(PINNED.title)}</b>${esc(inApp ? PINNED.text.replace(/ Prefer no ads at all\?.*$/, "") : PINNED.text)}</p>
-          ${inApp ? "" : html`<p class="vx-pin-link"><a href="https://razorpay.me/@aieduservices" target="_blank" rel="noopener">❤ Support Dear Gormint</a></p>`}
+          ${inApp ? "" : html`<p class="vx-pin-link"><a href="https://razorpay.me/@aieduservices" target="_blank" rel="noopener">❤ Support Dear Gormint</a> · <a href="https://x.com/AiEduServices" target="_blank" rel="me noopener">Follow @AiEduServices on X</a></p>`}
         </article>`}
     <div class="vx-feed">${skeletons()}</div>
     <p class="vx-status" role="status"></p>
