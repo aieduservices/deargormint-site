@@ -7,6 +7,10 @@
   "admob": true,
   "house": true
  },
+ "apps": [
+  { "id": "ride", "visible": true, "card": "large" },
+  { "id": "feed", "visible": true, "card": "large" }
+ ],
  "regions": [
   {
    "id": "AP",

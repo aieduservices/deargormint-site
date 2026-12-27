@@ -51,7 +51,7 @@ function firebaseError(code) {
     USE_GOOGLE: "This email already uses Google here. Continue with Google.",
     BAD_CODE: "That code is not right. Check the email and try again.",
     CODE_EXPIRED: "This code no longer works. Send a new code or start again.",
-    MAIL_FAILED: "The email could not be sent. Try again in a minute.",
+    MAIL_FAILED: "Too many people are joining by email right now. Continue with Google, or try email again in an hour.",
   };
   return errors[code] || "Could not complete this request. Try again.";
 }
