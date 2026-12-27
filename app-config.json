@@ -551,6 +551,21 @@
    "image": "https://deargormint.com/promo/zoobi-tutor.png"
   },
   {
+   "id": "refopen",
+   "package": "com.refopen.android",
+   "title": "Get job referrals on RefOpen",
+   "text": "Find jobs and ask employees for a referral.",
+   "cta": "Install",
+   "icon": "https://deargormint.com/promo/refopen-logo.png",
+   "weight": 1,
+   "regions": null,
+   "enabled": true,
+   "fallback": {
+    "title": "Get job referrals on RefOpen",
+    "text": "Find jobs and ask employees for a referral."
+   }
+  },
+  {
    "id": "areadost",
    "package": "com.areadost.app",
    "title": "{region} on Area Dost",
