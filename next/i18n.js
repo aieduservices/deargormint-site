@@ -1,11 +1,11 @@
-import { post, put } from "/next/api.js?v=15";
-import { user } from "/next/auth.js?v=6";
-import { html, esc } from "/next/ui.js?v=1";
+import { put, post } from "/next/api.js?v=16";
+import { user } from "/next/auth.js?v=7";
+import { html, esc, toast } from "/next/ui.js?v=1";
 
-// Reading languages (Azure Translator codes) with their own names.
+// The server saves every post in English and Hindi; the other languages are made when a signed-in reader asks.
 export const LANGS = [
-  ["en", "English"], ["hi", "हिन्दी"], ["bn", "বাংলা"], ["te", "తెలుగు"], ["mr", "मराठी"], ["ta", "தமிழ்"], ["gu", "ગુજરાતી"],
-  ["kn", "ಕನ್ನಡ"], ["ml", "മലയാളം"], ["pa", "ਪੰਜਾਬੀ"], ["or", "ଓଡ଼ିଆ"], ["ur", "اردو"], ["as", "অসমীয়া"],
+  ["en", "English"], ["hi", "हिन्दी"], ["bn", "বাংলা"], ["te", "తెలుగు"], ["mr", "मराठी"], ["ta", "தமிழ்"], ["ur", "اردو"],
+  ["gu", "ગુજરાતી"], ["kn", "ಕನ್ನಡ"], ["ml", "മലയാളം"], ["or", "ଓଡ଼ିଆ"], ["pa", "ਪੰਜਾਬੀ"], ["as", "অসমীয়া"],
 ];
 const SCRIPTS = {
   hi: /[\u0900-\u097f]/g, mr: /[\u0900-\u097f]/g, bn: /[\u0980-\u09ff]/g, as: /[\u0980-\u09ff]/g, te: /[\u0c00-\u0c7f]/g,
@@ -29,7 +29,7 @@ export function inReaderScript(text, code = readerLang()) {
   return mine > latin;
 }
 
-/** Posts and comments are translated automatically when the reader does not read English. */
+/** Posts are shown translated automatically when the reader does not read English. */
 export function autoTranslate(text) {
   return readerLang() !== "en" && !!String(text || "").trim() && !inReaderScript(text);
 }
@@ -48,41 +48,26 @@ export function langPicker(cls = "") {
 
 const ATTRS = ["placeholder", "aria-label", "title"];
 const SKIP = "script,style,noscript,code,pre,textarea,svg,[translate=no],[contenteditable]";
-const BATCH = 60;
 const MAX = 300;
 let lang = "en";
 let cache = {};
-let saveTimer;
-let flushTimer;
 let observer;
-const waiting = new Map(); // text -> Set of targets waiting for it
-const failed = new Set();
 const done = new WeakMap(); // text node or element -> { [attr or "#text"]: { orig, value } }
 const touched = new Set();
 
-function load(code) {
+/** The interface in this language: one fixed file, made by scripts/next/build_ui_text.py. */
+async function load(code) {
+  cache = {};
+  if (code === "en") return;
   try {
-    cache = JSON.parse(localStorage.getItem("nx-i18n2-" + code) || "{}") || {};
+    const response = await fetch("/next/ui-" + code + ".json?v=2");
+    if (response.ok && code === lang) cache = await response.json();
   } catch {
-    cache = {};
+    // Without the file the interface stays in English.
   }
 }
 
-function save() {
-  clearTimeout(saveTimer);
-  const code = lang;
-  saveTimer = setTimeout(() => {
-    let entries = Object.entries(cache);
-    if (entries.length > 4000) entries = entries.slice(-3000);
-    try {
-      localStorage.setItem("nx-i18n2-" + code, JSON.stringify(Object.fromEntries(entries)));
-    } catch {
-      localStorage.removeItem("nx-i18n2-" + code);
-    }
-  }, 400);
-}
-
-/** Interface strings worth sending: real words, not numbers, emoji, links or #tags. */
+/** Interface strings worth looking up: real words, not numbers, emoji, links or #tags. */
 function worth(text) {
   if (text.length < 2 || text.length > MAX) return false;
   if (!/\p{L}{2,}/u.test(text)) return false;
@@ -106,15 +91,11 @@ function consider(node, attr = null) {
   if (raw == null) return;
   const entry = done.get(node)?.[attr || "#text"];
   if (entry && entry.value === raw) return;
-  const text = raw.trim();
+  const text = raw.trim().replace(/\s+/g, " ");
   if (!worth(text)) return;
   const target = { node, attr, raw };
-  if (cache[text] != null) return apply(target, text, cache[text]);
-  if (failed.has(text)) return;
-  if (!waiting.has(text)) waiting.set(text, new Set());
-  waiting.get(text).add(target);
-  clearTimeout(flushTimer);
-  flushTimer = setTimeout(flush, 250);
+  const fixed = glossary(text, lang) ?? cache[text];
+  if (fixed != null) apply(target, text, fixed);
 }
 
 function apply(target, text, translated) {
@@ -128,49 +109,14 @@ function apply(target, text, translated) {
   else target.node.data = value;
 }
 
-// Brand names stay as they are; they are swapped for tokens the translator leaves alone.
-const BRANDS = [["Dear Gormint", "DGXBRANDA"], ["Dear Government", "DGXBRANDB"]];
-const protect = (text) => BRANDS.reduce((t, [name, token]) => t.split(name).join(token), text);
-const unprotect = (text) => BRANDS.reduce((t, [name, token]) => t.split(token).join(name), text);
 // Short labels machine translation gets wrong (e.g. "Following" as "the following").
 const GLOSSARY = {
   hi: { Following: "फ़ॉलो किए गए", Explore: "एक्सप्लोर", Follow: "फ़ॉलो करें", Trending: "ट्रेंडिंग", "For you": "आपके लिए", "My feed": "मेरी फ़ीड" },
 };
 function glossary(text, code) {
-  const words = GLOSSARY[code];
-  if (!words) return null;
+  const words = { ...cache, ...GLOSSARY[code] };
   const [, lead, core] = text.match(/^([^\p{L}]*)([\s\S]*)$/u) || [, "", text];
   return words[core] != null ? lead + words[core] : null;
-}
-
-async function flush() {
-  if (lang === "en" || !waiting.size) return;
-  const code = lang;
-  for (const [text, targets] of [...waiting]) {
-    const fixed = glossary(text, code);
-    if (fixed == null) continue;
-    waiting.delete(text);
-    cache[text] = fixed;
-    for (const target of targets) apply(target, text, fixed);
-  }
-  const texts = [...waiting.keys()].slice(0, BATCH);
-  const targets = texts.map((t) => waiting.get(t));
-  texts.forEach((t) => waiting.delete(t));
-  if (waiting.size) flushTimer = setTimeout(flush, 50);
-  if (!texts.length) return save();
-  try {
-    const out = await post("/v2/translate", { texts: texts.map(protect), to: code }, { quiet: true });
-    if (code !== lang) return;
-    texts.forEach((text, i) => {
-      const value = typeof out.texts?.[i] === "string" ? unprotect(out.texts[i]) : out.texts?.[i];
-      if (typeof value !== "string" || !value.trim()) return failed.add(text);
-      cache[text] = value;
-      for (const target of targets[i]) apply(target, text, value);
-    });
-    save();
-  } catch {
-    texts.forEach((t) => failed.add(t));
-  }
 }
 
 function skipped(element) {
@@ -205,7 +151,6 @@ function restore() {
     else target.node.data = entry.orig;
   }
   touched.clear();
-  waiting.clear();
 }
 
 function watch() {
@@ -231,9 +176,10 @@ function watch() {
 export function startI18n() {
   lang = readerLang();
   document.documentElement.lang = lang;
-  load(lang);
-  watch();
-  scan(document.body);
+  load(lang).then(() => {
+    watch();
+    scan(document.body);
+  });
   document.addEventListener("change", (event) => {
     if (event.target.matches?.("select[data-lang-picker]")) setLang(event.target.value);
   });
@@ -246,40 +192,61 @@ export function setLang(code) {
   restore();
   lang = code;
   document.documentElement.lang = code;
-  failed.clear();
-  load(code);
   for (const select of document.querySelectorAll("select[data-lang-picker]")) select.value = code;
-  watch();
-  scan(document.body);
+  observer?.disconnect();
+  load(code).then(() => {
+    if (code !== lang) return;
+    watch();
+    scan(document.body);
+  });
   window.dispatchEvent(new CustomEvent("nx-lang", { detail: code }));
 }
 
-/* ---------- Posts and comments ---------- */
+/* ---------- Posts ---------- */
 
-const items = new Map();
-/** The post (title and text) in the reader's language; cached for this visit. */
-export function translatePost(id) {
-  const key = id + "|" + readerLang();
-  if (!items.has(key))
-    items.set(
-      key,
-      post("/v2/translate", { id, to: readerLang() }, { quiet: true }).catch((error) => {
-        items.delete(key);
-        throw error;
-      }),
-    );
-  return items.get(key);
+/** The post's title and text in the reader's language, as saved by the server; undefined when there is none. */
+export const translation = (item) => item.tr?.[readerLang()];
+
+const HINGLISH = /\b(hai|hain|nahi|nahin|mein|aur|kya|koi|bhi|yeh|sadak|pani|paani|ka|ki|ke|ko|se)\b/gi;
+
+/** True when a Translate button is useful for this text. */
+export function canTranslate(text) {
+  if (!/\p{L}{2,}/u.test(text || "")) return false;
+  return !inReaderScript(text) || (readerLang() === "en" && (text.match(HINGLISH) || []).length > 1);
 }
 
-export function translateComment(id, comment) {
-  const key = id + "/" + comment + "|" + readerLang();
-  if (!items.has(key))
-    items.set(
-      key,
-      post("/v2/translate", { id, comment, to: readerLang() }, { quiet: true }).catch((error) => {
-        items.delete(key);
-        throw error;
-      }),
-    );
-  return items.get(key);
+/** The button's words: guests are told that a new translation needs an account. */
+export const translateLabel = (item, comment) => ((!comment && translation(item)) || user() ? "🌐 Translate" : "🌐 Log in to translate");
+
+const COPIES = "nx-tr";
+const WEEK = 7 * 86400e3;
+function copies() {
+  try {
+    const all = JSON.parse(localStorage.getItem(COPIES)) || {};
+    return Object.fromEntries(Object.entries(all).filter(([, c]) => Date.now() - c.at >= 0 && Date.now() - c.at < WEEK));
+  } catch {
+    return {};
+  }
+}
+
+/** A post, or one of its comments, in the reader's language: saved with the post, kept in this browser, or asked for once. */
+export async function translated(item, comment) {
+  const to = readerLang();
+  if (!comment && item.tr?.[to]) return item.tr[to];
+  const words = comment ? comment.text : (item.title || "") + "\n" + (item.text || "");
+  const key = [item.id, comment?.id || "", to].join(":");
+  const all = copies()[key];
+  if (all?.words === words) return all.out;
+  const out = await post("/v2/translate", { id: item.id, comment: comment?.id, to }, { auth: true });
+  if (out.from === to) {
+    toast("This is already in your language.");
+    return null;
+  }
+  const kept = Object.entries({ ...copies(), [key]: { at: Date.now(), words, out } }).slice(-100);
+  try {
+    localStorage.setItem(COPIES, JSON.stringify(Object.fromEntries(kept)));
+  } catch {
+    // A full or blocked store only means asking again.
+  }
+  return out;
 }

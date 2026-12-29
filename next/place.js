@@ -1,9 +1,9 @@
-import { get } from "/next/api.js?v=15";
+import { get } from "/next/api.js?v=16";
 import { html, esc, toast, money } from "/next/ui.js?v=1";
 import { unit as findUnit, json } from "/next/data.js?v=4";
-import { position, placeAt, select } from "/next/map.js?v=6";
-import { issueCard } from "/next/issues.js?v=17";
-import { tipForm } from "/next/research.js?v=2";
+import { position, placeAt, select } from "/next/map.js?v=7";
+import { issueCard } from "/next/issues.js?v=20";
+import { tipForm } from "/next/research.js?v=3";
 
 /*
  * Explore: search first. A place page shows who is responsible in all three branches, public works, posts and news.
@@ -13,9 +13,12 @@ import { tipForm } from "/next/research.js?v=2";
 // Role keys of the people directory, bottom to top within each branch.
 const ROLES = {
   legislative: [
-    ["ward_member", "Ward member"],
+    ["ward_member", "Gram Panchayat ward member"],
     ["sarpanch", "Sarpanch / Mukhiya"],
-    ["ward_councillor", "Ward councillor"],
+    ["ward_councillor", "Ward councillor / corporator"],
+    ["block_chair", "Block / Panchayat Samiti chairperson"],
+    ["ulb_head", "Mayor / ULB chairperson"],
+    ["zp_chair", "Zila Parishad chairperson"],
     ["mla", "MLA (state assembly)"],
     ["mp", "MP (Lok Sabha)"],
   ],

@@ -1,13 +1,13 @@
 import { html } from "/next/ui.js?v=1";
-import { get, post, del, scope, mediaUrl, deleteKeys, removeItem } from "/next/api.js?v=15";
+import { get, post, del, scope, mediaUrl, deleteKeys, removeItem } from "/next/api.js?v=16";
 import { esc, empty, skeleton, ago, toast, sheet, closeSheet, source, follow, syncFollows } from "/next/ui.js?v=1";
 import { icon } from "/next/icons.js?v=1";
 import { json, unit as findUnit, districtOf, unitType } from "/next/data.js?v=4";
-import { user } from "/next/auth.js?v=6";
-import { asMeSwitch, guestTag } from "/next/anon.js?v=5";
-import { showGeo } from "/next/map.js?v=6";
-import { followButton, viewed, remember } from "/next/alerts.js?v=6";
-import { readerLang, autoTranslate, inReaderScript, translatePost, translateComment } from "/next/i18n.js?v=6";
+import { user } from "/next/auth.js?v=7";
+import { asMeSwitch, guestTag } from "/next/anon.js?v=6";
+import { showGeo } from "/next/map.js?v=7";
+import { followButton, viewed, remember } from "/next/alerts.js?v=8";
+import { autoTranslate, translation, translated, canTranslate, translateLabel } from "/next/i18n.js?v=8";
 
 let active;
 let myHandle;
@@ -83,6 +83,7 @@ export function issueCard(item) {
         </button>
         <i> </i>
         <span>${esc(item.status || "open")}</span>
+        ${item.origin?.app ? html`<span>${esc(item.origin.app)} app</span>` : ""}
       </div>
       <button class="issue-title" data-action="issue" data-id="${esc(item.id)}">${esc(item.title)}</button>
       <p>${esc(item.place || item.unitName || "India")}</p>
@@ -327,7 +328,7 @@ function media(item) {
 
 export async function openIssue(id) {
   try {
-    const item = await get("/v2/issues/" + encodeURIComponent(id));
+    const item = await get("/v2/issues/" + encodeURIComponent(id), user() ? { auth: true } : {});
     active = item;
     const places = await placeNames(item);
     if (user()) {
@@ -369,7 +370,7 @@ export async function openIssue(id) {
         </div>
         <div class="sheet-body">
           <p class="issue-text" translate="no">${esc(item.text)}</p>
-          ${wantsTranslate(item) ? html`<button type="button" class="text-button tr-toggle" data-tr-post>🌐 Translate</button>` : ""}
+          ${translation(item) || canTranslate((item.title || "") + " " + (item.text || "")) ? html`<button type="button" class="text-button tr-toggle" data-tr-post>${translateLabel(item)}</button>` : ""}
           ${agentLine(item)}
           ${item.geo?.address ? html`<p class="address">${icon("pin", 18)} ${esc(item.geo.address)}</p>` : ""}${media(
             item,
@@ -454,7 +455,10 @@ async function comments(item) {
   const root = document.querySelector("#comments");
   if (!root) return;
   try {
-    const data = await get("/v2/issues/" + item.id + "/comments");
+    const key = deleteKeys.get(item.id);
+    const data = await get("/v2/issues/" + item.id + "/comments", user()
+      ? { auth: true, ...(key ? { headers: { "X-Delete-Key": key } } : {}) }
+      : key ? { headers: { "X-Delete-Key": key } } : {});
     commentsData = data.items || [];
     root.innerHTML =
       commentsData
@@ -469,6 +473,7 @@ async function comments(item) {
                   ? html`<span class="local">${esc(comment.localLabel)}</span>`
                   : ""}
                 <p class="comment-text" translate="no">${esc(comment.text)}</p>
+                ${canTranslate(comment.text) ? html`<button type="button" data-tr-comment="${esc(comment.id)}">${translateLabel(item, comment)}</button>` : ""}
                 ${comment.depth >= 3 ? "" : html`<button data-action="reply" data-id="${esc(comment.id)}">Reply</button>`}
                 <button data-action="comment-vote" data-id="${esc(comment.id)}" data-issue="${esc(item.id)}">
                   ${icon("up", 13)} ${esc(comment.up || 0)}
@@ -483,8 +488,12 @@ async function comments(item) {
         )
         .join("") || empty("No discussion yet", "Share something useful.");
     root.onclick = (event) => assistantAction(event, item);
-    commentTranslations(item, root);
-  } catch {
+    for (const button of root.querySelectorAll("[data-tr-comment]")) {
+      const comment = commentsData.find((c) => c.id === button.dataset.trComment);
+      const text = button.closest(".comment").querySelector(".comment-text");
+      button.onclick = () => showTranslation(button, () => translated(item, comment), (out) => [[text, comment.text, out.text]]);
+    }
+    } catch {
     root.innerHTML = empty("Discussion is not available yet", "Please try again.");
   }
 }
@@ -658,17 +667,12 @@ async function departmentOfficer(item) {
     const officer = entries.find((e) => e.email || e.phone) || entries.find((e) => e.person || e.org);
     const card = document.querySelector("#sheet .responsible");
     if (!officer || !card || active?.id !== item.id) return;
-    const email = EMAIL.test(officer.email || "") ? officer.email : "";
     const sources = (officer.sources || []).map(safeHttps).filter(Boolean);
     card.classList.add("dept-officer");
     card.querySelector("div").innerHTML = html`<small class="dept-label">${esc(dept.label || "Department")}</small>
       <strong>${esc(officer.label || officer.role || "")}${officer.org ? html`, <span>${esc(officer.org)}</span>` : ""}</strong>
       ${officer.person ? html`<small translate="no">${esc(officer.person)}</small>` : ""}
-      ${officer.phone || email ? html`<small translate="no">${[officer.phone, email].filter(Boolean).map(esc).join(" · ")}</small>` : ""}
-      <span class="dept-contact">
-        ${officer.phone ? html`<a href="tel:${esc(String(officer.phone).replace(/[^\d+]/g, ""))}">📞 Call</a>` : ""}
-        ${email ? html`<a href="mailto:${esc(encodeURIComponent(email))}">✉️ Email</a>` : ""}
-      </span>
+      <small>Contact details stay in the directory and email draft.</small>
       ${sources.length
         ? html`<small class="source">${sources.map((u) => html`<a href="${esc(u)}" target="_blank" rel="noopener nofollow" translate="no">${esc(new URL(u).hostname)}</a>`).join(" · ")}</small>`
         : ""}`;
@@ -677,12 +681,7 @@ async function departmentOfficer(item) {
   }
 }
 
-/* ---------- Translation of the post and its comments ---------- */
-
-function wantsTranslate(item) {
-  const text = (item.title || "") + " " + (item.text || "");
-  return readerLang() !== "en" ? !inReaderScript(text) : !inReaderScript(text, "en");
-}
+/* ---------- Translation ---------- */
 
 /** Swaps an element between its original and translated text with a "Show original" toggle. */
 function toggleText(button, parts) {
@@ -696,55 +695,35 @@ function toggleText(button, parts) {
   };
 }
 
-async function postTranslation(item, force = false) {
-  const button = document.querySelector("#sheet [data-tr-post]");
-  if (!button) return;
-  const run = async () => {
-    button.disabled = true;
-    try {
-      const out = await translatePost(item.id);
-      const title = document.querySelector("#sheet-title");
-      const text = document.querySelector("#sheet .issue-text");
-      if (!title?.isConnected) return;
-      const parts = [];
-      if (out.title) parts.push([title, item.title, out.title]);
-      if (out.text) parts.push([text, item.text, out.text]);
-      for (const [element, , value] of parts) element.textContent = value;
-      toggleText(button, parts);
-    } catch (error) {
-      if (force) toast(error.message);
-    } finally {
-      button.disabled = false;
+async function showTranslation(button, load, places) {
+  // A guest may close the sign-in prompt, so only a real request locks the button.
+  button.disabled = !!user();
+  try {
+    const out = await load();
+    if (!out || !button.isConnected) return;
+    const parts = places(out).filter(([element, , value]) => element && value);
+    for (const [element, , value] of parts) {
+      element.dir = "auto";
+      element.textContent = value;
     }
-  };
-  button.onclick = () => run().then(() => {});
-  if (force || autoTranslate((item.title || "") + " " + (item.text || ""))) await run();
+    toggleText(button, parts);
+  } catch (error) {
+    toast(error.message);
+  } finally {
+    button.disabled = false;
+  }
 }
 
-function commentTranslations(item, root) {
-  if (readerLang() === "en") return;
-  const queue = commentsData.filter((comment) => autoTranslate(comment.text));
-  const next = async () => {
-    const comment = queue.shift();
-    if (!comment || !root.isConnected) return;
-    const node = root.querySelector(`[data-comment="${CSS.escape(comment.id)}"]`);
-    const text = node?.querySelector(":scope > div > .comment-text");
-    if (text) {
-      try {
-        const out = await translateComment(item.id, comment.id);
-        if (out.text && text.isConnected) {
-          text.textContent = out.text;
-          const button = document.createElement("button");
-          button.type = "button";
-          button.className = "tr-toggle";
-          text.after(button);
-          toggleText(button, [[text, comment.text, out.text]]);
-        }
-      } catch {}
-    }
-    await next();
-  };
-  for (let i = 0; i < 3; i++) next();
+function postTranslation(item) {
+  const button = document.querySelector("#sheet [data-tr-post]");
+  if (!button) return;
+  const show = () =>
+    showTranslation(button, () => translated(item), (out) => [
+      [document.querySelector("#sheet-title"), item.title, out.title],
+      [document.querySelector("#sheet .issue-text"), item.text, out.text],
+    ]);
+  button.onclick = show;
+  if (translation(item) && autoTranslate((item.title || "") + " " + (item.text || ""))) show();
 }
 
 /* ---------- Resolution assistant ---------- */

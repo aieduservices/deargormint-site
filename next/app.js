@@ -2,8 +2,8 @@ import { html } from "/next/ui.js?v=1";
 import { hydrate, icon } from "/next/icons.js?v=1";
 import { index, unit, children, search, unitType, levelName, districtOf, mock, pathUnit } from "/next/data.js?v=4";
 import { toast, closeSheet, trap, esc, syncFollows } from "/next/ui.js?v=1";
-import { get } from "/next/api.js?v=15";
-import { render, breadcrumb, list, setTab } from "/next/dossier.js?v=7";
+import { get } from "/next/api.js?v=16";
+import { render, breadcrumb, list, setTab } from "/next/dossier.js?v=10";
 import {
   auth,
   account,
@@ -14,8 +14,8 @@ import {
   confirmed,
   user,
   ensure,
-} from "/next/auth.js?v=6";
-import { init, select, subscribe, zoom, reset, setView, setMeasure, locate, potholes } from "/next/map.js?v=6";
+} from "/next/auth.js?v=7";
+import { init, select, subscribe, zoom, reset, setView, setMeasure, locate, potholes } from "/next/map.js?v=7";
 import {
   openIssue,
   vote,
@@ -32,14 +32,14 @@ import {
   selectCategory,
   selectSubtopic,
   toggleTopics,
-} from "/next/issues.js?v=17";
-import { compose, next, back, category, setPoint } from "/next/compose.js?v=17";
-import { toggle, manage } from "/next/feed.js?v=7";
-import { videos } from "/next/videos.js?v=21";
-import { ask } from "/next/ask.js?v=5";
-import { exploreHome, placePage, placeHash, leavePlace } from "/next/place.js?v=4";
-import { startI18n, langPicker } from "/next/i18n.js?v=6";
-import { startAlerts, bellButton } from "/next/alerts.js?v=6";
+} from "/next/issues.js?v=20";
+import { compose, next, back, category, setPoint } from "/next/compose.js?v=19";
+import { toggle, manage } from "/next/feed.js?v=10";
+import { videos } from "/next/videos.js?v=24";
+import { ask } from "/next/ask.js?v=6";
+import { exploreHome, placePage, placeHash, leavePlace } from "/next/place.js?v=7";
+import { startI18n, langPicker } from "/next/i18n.js?v=8";
+import { startAlerts, bellButton } from "/next/alerts.js?v=8";
 let selected = { id: "IN", name: "India", path: ["IN"] },
   idx,
   searchTimer,
@@ -362,7 +362,7 @@ const actions = {
   follow: (e) => toggle(e.dataset.tag),
   "manage-tags": manage,
   "set-home": async (e) => {
-    const { put } = await import("/next/api.js?v=15");
+    const { put } = await import("/next/api.js?v=16");
     const place = e?.dataset.id
       ? await unit(e.dataset.id, { district: districtOf(selected.id, selected.path), path: selected.path })
       : selected;

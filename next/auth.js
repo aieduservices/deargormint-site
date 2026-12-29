@@ -538,7 +538,7 @@ export async function account() {
               <button class="danger" data-action="delete-account">Delete account</button>`}
       </div>`,
   );
-  const api = await import("/next/api.js?v=15");
+  const api = await import("/next/api.js?v=16");
   try {
     const profile = await api.get("/v2/me", { auth: true });
     for (const name of ["name", "handle"]) {
@@ -599,7 +599,7 @@ function confirmWithGoogle() {
 }
 
 export async function deleteAccountConfirm() {
-  const api = await import("/next/api.js?v=15");
+  const api = await import("/next/api.js?v=16");
   try {
     const value = user();
     let login = null;

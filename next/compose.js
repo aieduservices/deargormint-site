@@ -1,14 +1,14 @@
 import { html } from "/next/ui.js?v=1";
 import { json, unit, levelName, districtOf, unitType } from "/next/data.js?v=4";
-import { post, get, below, scope } from "/next/api.js?v=15";
-import { mine, anonymousDialog } from "/next/alerts.js?v=6";
-import { ensure, user } from "/next/auth.js?v=6";
-import { asMeSwitch } from "/next/anon.js?v=5";
+import { post, get, below, scope } from "/next/api.js?v=16";
+import { mine, anonymousDialog } from "/next/alerts.js?v=8";
+import { ensure, user } from "/next/auth.js?v=7";
+import { asMeSwitch } from "/next/anon.js?v=6";
 import { sheet, closeSheet, esc, toast, empty } from "/next/ui.js?v=1";
 import { icon } from "/next/icons.js?v=1";
-import { picking, subscribe } from "/next/map.js?v=6";
+import { picking, subscribe } from "/next/map.js?v=7";
 let step = 1,
-  form = { text: "", title: "", cat: "", sub: "", type: "problem", severity: 2, geo: {}, media: [] },
+  form = { text: "", title: "", cat: "", sub: "", type: "problem", severity: 2, visibility: "public", geo: {}, media: [] },
   place,
   levels = [],
   cats = [],
@@ -22,7 +22,7 @@ function persist() {
 export async function compose(u, cat = "") {
   place = u;
   step = 1;
-  form = { text: "", title: "", cat: "", sub: "", type: "problem", severity: 2, unit: u.id, geo: {}, media: [] };
+  form = { text: "", title: "", cat: "", sub: "", type: "problem", severity: 2, visibility: "public", unit: u.id, geo: {}, media: [] };
   try {
     const saved = JSON.parse(sessionStorage.getItem("nx-draft") || "null");
     if (saved?.form) {
@@ -68,7 +68,7 @@ function footer() {
     <button data-action="compose-back" ${step === 1 ? "disabled" : ""}>${icon("chevron", 15)} Back</button>
     <span>Step ${step} of 4</span>
     <button class="primary" data-action="compose-next">
-      ${step === 4 ? "Post publicly" : "Continue"} ${icon("arrow", 17)}
+      ${step === 4 ? (form.visibility === "private" ? "Post privately" : "Post publicly") : "Continue"} ${icon("arrow", 17)}
     </button>
   </div>`;
 }
@@ -90,7 +90,7 @@ ${esc(form.text)}</textarea
       <small class="muted">Posts are public. Please do not include private information.</small>`;
   if (step === 2)
     body = html`<p>Suggestions are editable. Check that they reflect what you meant.</p>
-      ${suggestionLine()}
+      ${warningLine()}${suggestionLine()}
       <label>Title<input id="compose-title" value="${esc(form.title)}" maxlength="90" required /> </label>
       <div class="form-grid">
         <label
@@ -217,7 +217,12 @@ ${esc(form.text)}</textarea
       >
       <div id="file-list"></div>`;
   if (step === 4)
-    body = html`<p>Review before posting. Your post is public.</p>
+    body = html`<p>Review before posting. Issues are public by default.</p>
+      <label>Who can see this?<select id="compose-visibility">
+        <option value="public" ${form.visibility !== "private" ? "selected" : ""}>Public — anyone</option>
+        <option value="private" ${form.visibility === "private" ? "selected" : ""}>Private — region members only</option>
+      </select></label>
+      <small class="muted">${form.visibility === "private" ? "Private posts need sign-in and are shown only to signed-in people following this region." : "Public posts can appear on deargormint.com and in anyone's public region feed."}</small>
       ${asMeSwitch("compose-as-me", form.asMe, "Post as me", "Off: posted anonymously, nothing links it to you. On: your profile name is shown.")}
       <div class="preview">
         <span class="eyebrow">${esc(form.cat === "auto" || !form.cat ? "✨ Auto — we’ll route it" : form.customCategory || cats.find((x) => x.id === form.cat)?.name || "Other")}</span>
@@ -277,6 +282,11 @@ ${esc(form.text)}</textarea
     document.querySelector("#compose-photo").onchange = (e) => prepare(e.target.files, "photo");
     document.querySelector("#compose-video").onchange = (e) => prepare(e.target.files, "video");
   }
+  if (step === 4)
+    document.querySelector("#compose-visibility").onchange = () => {
+      capture();
+      render();
+    };
 }
 function capture() {
   const get = (id) => document.querySelector("#compose-" + id);
@@ -306,10 +316,19 @@ function capture() {
     form.unit = get("unit")?.value || form.unit;
     form.geo.address = get("address")?.value || "";
   }
-  if (step === 4) form.asMe = !!get("as-me")?.checked && !!user();
+  if (step === 4) {
+    form.visibility = get("visibility")?.value === "private" ? "private" : "public";
+    form.asMe = !!get("as-me")?.checked && !!user();
+  }
   persist();
 }
 const EMOJI = { roads: "🛣️", water: "💧", sewage: "🚽", waste: "♻️", electricity: "⚡", power: "⚡", health: "🏥", education: "🎒", police: "🚓", transport: "🚌" };
+/** What the server would refuse, before the person sends it. */
+function warningLine() {
+  const s = form.suggestion;
+  if (!s?.verdict || s.verdict === "ok") return "";
+  return html`<p class="compose-suggestion" role="status">⚠️ <b>This may not be accepted.</b> <span translate="no">${esc(s.note || "")}</span></p>`;
+}
 /** "Suggested: 💧 Water › Drain" from /v2/ai/classify, with the office it goes to. */
 function suggestionLine() {
   const s = form.suggestion;
@@ -351,7 +370,7 @@ export async function next() {
       const district = districtOf(place.id, place.path || []);
       const [drafted, suggested] = await Promise.all([
         post("/v2/ai/draft", below({ text: form.text, unit: place.id, path: place.path }, place.id)),
-        post("/v2/ai/classify", { title: form.text.split("\n")[0].slice(0, 90), text: form.text, media: [], unit: place.id, ...(district ? { district } : {}) }, { quiet: true }).catch(() => null),
+        post("/v2/ai/classify", { title: form.text.split("\n")[0].slice(0, 90), text: form.text, media: [], unit: place.id, ...(district ? { district } : {}) }).catch(() => null),
       ]);
       draft = drafted;
       form.suggestion = suggested;
@@ -389,6 +408,7 @@ export async function next() {
     ].slice(0, 5);
   if (step === 4) {
     try {
+      if (form.visibility === "private") await ensure();
       const p = place.path || [];
       const data = {
         title: form.title,
@@ -403,6 +423,7 @@ export async function next() {
         media: form.media,
         tags: form.tags || [],
         asMe: !!form.asMe,
+        visibility: form.visibility === "private" ? "private" : "public",
       };
       const district = districtOf(data.unit, p);
       if (district) data.district = district;
@@ -410,7 +431,7 @@ export async function next() {
       const anonymous = !data.asMe || !user();
       mine.add(i, anonymous);
       sessionStorage.removeItem("nx-draft");
-      toast("Your issue is public.");
+      toast(data.visibility === "private" ? "Your issue is private." : "Your issue is public.");
       closeSheet();
       location.hash = "#/i/" + i.id;
       if (anonymous && i.deleteKey) anonymousDialog(i.id);

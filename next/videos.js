@@ -1,13 +1,13 @@
-import { get, put, post, mediaUrl, TRACE_MS } from "/next/api.js?v=15";
-import { user, ensure, auth } from "/next/auth.js?v=6";
+import { get, put, post, mediaUrl, TRACE_MS } from "/next/api.js?v=16";
+import { user, ensure, auth } from "/next/auth.js?v=7";
 import { children, json, districtOf, unit } from "/next/data.js?v=4";
-import { placeAt, position } from "/next/map.js?v=6";
+import { placeAt, position } from "/next/map.js?v=7";
 import { esc, html, toast } from "/next/ui.js?v=1";
-import { uploadMedia } from "/next/compose.js?v=17";
-import { openIssue } from "/next/issues.js?v=17";
-import { followButton, bellButton, paintBells, mine, anonymousDialog } from "/next/alerts.js?v=6";
-import { readerLang, inReaderScript, autoTranslate, translatePost, langPicker } from "/next/i18n.js?v=6";
-import { guestTag } from "/next/anon.js?v=5";
+import { uploadMedia } from "/next/compose.js?v=19";
+import { openIssue } from "/next/issues.js?v=20";
+import { followButton, bellButton, paintBells, mine, anonymousDialog } from "/next/alerts.js?v=8";
+import { autoTranslate, translation, translated, canTranslate, translateLabel, langPicker } from "/next/i18n.js?v=8";
+import { guestTag } from "/next/anon.js?v=6";
 
 const MAX_BYTES = 30 * 1024 * 1024;
 const MAX_SECONDS = 180;
@@ -36,12 +36,6 @@ const TABS = [
   ["news", "📰 News"],
   ["mine", "🙋 My posts"],
 ];
-
-// Offer translation when the post is not in the reader's own script.
-function wantsTranslate(item) {
-  const text = (item.title || "") + " " + (item.text || "");
-  return readerLang() !== "en" ? !inReaderScript(text) : !inReaderScript(text, "en");
-}
 
 // A note from the team, pinned above the feed until the reader dismisses it.
 const PINNED = {
@@ -348,7 +342,7 @@ function card(item, categories) {
         <button type="button" class="vx-down" aria-pressed="${item.my?.vote === -1}" aria-label="Downvote"><span>▼</span></button>
       </span>
       <button type="button" class="vx-talk"><span>💬</span><b>${esc(item.comments || 0)}</b> Discuss</button>
-      ${wantsTranslate(item) ? html`<button type="button" class="vx-tr" aria-label="Translate">🌐</button>` : ""}
+      ${translation(item) || canTranslate((item.title || "") + " " + (item.text || "")) ? html`<button type="button" class="vx-tr" aria-label="${translateLabel(item).slice(3)}" title="${translateLabel(item).slice(3)}">🌐</button>` : ""}
       ${followButton(item, true)}
       <button type="button" class="vx-share" aria-label="Share"><span>↗</span> <i>Share</i></button>
     </footer>
@@ -402,7 +396,7 @@ function card(item, categories) {
   node.querySelector(".vx-down").onclick = (event) => vote(-1, event);
   const trButton = node.querySelector(".vx-tr");
   let originals = null;
-  const translate = async (manual) => {
+  const translate = async () => {
     if (originals) {
       for (const [box, text] of originals) box.textContent = text;
       originals = null;
@@ -410,28 +404,32 @@ function card(item, categories) {
       trButton.setAttribute("aria-label", "Translate");
       return;
     }
-    trButton.disabled = true;
+    // A guest may close the sign-in prompt, so only a real request locks the button.
+    trButton.disabled = !!user();
+    let out = null;
     try {
-      const out = await translatePost(item.id);
-      const text = out.text || "";
-      const body = out.title && text.startsWith(out.title) ? text.slice(out.title.length).trim() : text;
-      const value = { title: out.title, quote: clip(text || out.title || ""), caption: body };
-      originals = [];
-      for (const box of node.querySelectorAll("[data-tr]")) {
-        if (!value[box.dataset.tr]) continue;
-        originals.push([box, box.textContent]);
-        box.textContent = value[box.dataset.tr];
-      }
-      trButton.setAttribute("aria-pressed", "true");
-      trButton.setAttribute("aria-label", "Show original");
+      out = await translated(item);
     } catch (error) {
-      if (manual) toast(error.message);
+      toast(error.message);
     } finally {
       trButton.disabled = false;
     }
+    if (!out || originals) return;
+    const text = out.text || "";
+    const body = out.title && text.startsWith(out.title) ? text.slice(out.title.length).trim() : text;
+    const value = { title: out.title, quote: clip(text || out.title || ""), caption: body };
+    originals = [];
+    for (const box of node.querySelectorAll("[data-tr]")) {
+      if (!value[box.dataset.tr]) continue;
+      originals.push([box, box.textContent]);
+      box.dir = "auto";
+      box.textContent = value[box.dataset.tr];
+    }
+    trButton.setAttribute("aria-pressed", "true");
+    trButton.setAttribute("aria-label", "Show original");
   };
-  trButton?.addEventListener("click", () => translate(true));
-  if (trButton && autoTranslate((item.title || "") + " " + (item.text || ""))) translate(false);
+  trButton?.addEventListener("click", translate);
+  if (trButton && translation(item) && autoTranslate((item.title || "") + " " + (item.text || ""))) translate();
   node.querySelector(".vx-share").onclick = async () => {
     const url = location.origin + "/next#/i/" + item.id;
     try {
@@ -1537,6 +1535,12 @@ function reportPage(panel, categories) {
   const subName = (cat, sub) => categories.find((c) => c.id === cat)?.subs?.find((x) => x.id === sub)?.name || "";
   function drawSuggestion() {
     const s = suggestion;
+    const warning = s?.verdict && s.verdict !== "ok";
+    if (warning) {
+      suggestionBox.hidden = false;
+      suggestionBox.innerHTML = html`<p role="status">⚠️ <b>This may not be accepted.</b> <span translate="no">${esc(s.note || "")}</span></p>`;
+      return;
+    }
     if (!s?.cat || dismissed || s.cat === "auto") {
       suggestionBox.hidden = true;
       return;

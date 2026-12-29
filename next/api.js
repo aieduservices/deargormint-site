@@ -1,5 +1,5 @@
 import { configured, mock, districtOf } from "/next/data.js?v=4";
-import { token, user, ensure, verificationPanel } from "/next/auth.js?v=6";
+import { token, user, ensure, verificationPanel } from "/next/auth.js?v=7";
 
 const overrides = {};
 const PASS = "nx-human-pass";
@@ -35,7 +35,7 @@ export async function api(path, options = {}) {
     // Background requests (quiet) never interrupt the reader with the human check.
     if (error.status !== 428 || !error.human || options.quiet) throw error;
     // The server saw unusual guest activity: ask for a tick, then send the same request once more.
-    const { verify } = await import("/next/human.js?v=1");
+    const { verify } = await import("/next/human.js?v=2");
     const answer = await verify(error.human);
     if (answer.signIn) {
       await ensure();
@@ -100,6 +100,8 @@ async function request(path, { method = "GET", body, auth = false, headers: extr
       if (response.status === 403) verificationPanel();
     }
   }
+  const pass = response.headers.get("X-Human-Pass");
+  if (pass) sessionStorage.setItem(PASS, pass);
   if (!response.ok) {
     const error = await response.json().catch(() => ({}));
     const failure = Error(error.error || "The service is not available. Try again.");
@@ -107,8 +109,6 @@ async function request(path, { method = "GET", body, auth = false, headers: extr
     if (error.human) failure.human = error.human;
     throw failure;
   }
-  const pass = response.headers.get("X-Human-Pass");
-  if (pass) sessionStorage.setItem(PASS, pass);
   if (response.status === 204) return {};
   return response.json();
 }

@@ -53,7 +53,7 @@ export function verify(challenge) {
     back.className = "hc-backdrop";
     back.innerHTML = `<div class="hc" role="dialog" aria-modal="true" aria-labelledby="hc-title">
         <h2 id="hc-title">Quick check</h2>
-        <p>We’re seeing a lot of activity right now. Tick the box so we know a person is posting.</p>
+        <p>Tick the box so we know a person is posting.</p>
         <label class="hc-box"><input type="checkbox" /> <span>I’m not a robot</span></label>
         <div class="hc-bar" hidden><i></i></div>
         <small>No tracking: your browser solves a small puzzle. Nothing is sent to anyone else.</small>
