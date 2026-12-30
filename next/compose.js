@@ -6,7 +6,7 @@ import { ensure, user } from "/next/auth.js?v=7";
 import { asMeSwitch } from "/next/anon.js?v=6";
 import { sheet, closeSheet, esc, toast, empty } from "/next/ui.js?v=1";
 import { icon } from "/next/icons.js?v=1";
-import { picking, subscribe } from "/next/map.js?v=7";
+import { picking, subscribe, position, placeAt } from "/next/map.js?v=7";
 let step = 1,
   form = { text: "", title: "", cat: "", sub: "", type: "problem", severity: 2, visibility: "public", geo: {}, media: [] },
   place,
@@ -14,7 +14,11 @@ let step = 1,
   cats = [],
   draft,
   files = [],
-  picked = [];
+  picked = [],
+  regionOpen = false,
+  regionQuery = "",
+  regionResults = [],
+  knownRegions = [];
 const fields = ["startLeft", "startRight", "endLeft", "endRight"];
 function persist() {
   sessionStorage.setItem("nx-draft", JSON.stringify({ form: { ...form, media: [] }, step, place }));
@@ -44,6 +48,10 @@ export async function compose(u, cat = "") {
   }
   files = [];
   picked = [];
+  regionOpen = false;
+  regionQuery = "";
+  regionResults = [];
+  knownRegions = [];
   try {
     const j = await json("taxonomy.json");
     cats = (j.categories || []).filter((item) => item.levels?.includes(unitType(place.id)));
@@ -61,6 +69,17 @@ export async function compose(u, cat = "") {
       place.names[id] = x.name;
     }
   } catch {}
+  knownRegions = (place.path || [place.id]).map((id, i) => ({ id, name: place.names?.[id] || (id === place.id ? place.name : id), path: place.path || [place.id], district: districtOf(id, place.path || []), local: id === place.id })).filter((x, i, all) => all.findIndex((y) => y.id === x.id) === i);
+  if (user()) {
+    try {
+      const profile = await get("/v2/me", { auth: true });
+      if (profile.home && !knownRegions.some((x) => x.id === profile.home)) knownRegions.unshift({ id: profile.home, name: profile.subLabels?.["u:" + profile.home] || "My home", district: (profile.homePath || []).find((x) => x.startsWith("D")) || "", path: profile.homePath || [], local: false });
+      for (const tag of profile.subs || []) {
+        if (!tag.startsWith("u:") || knownRegions.some((x) => x.id === tag.slice(2))) continue;
+        knownRegions.push({ id: tag.slice(2), name: profile.subLabels?.[tag] || "Followed region", district: "", path: [], local: false });
+      }
+    } catch {}
+  }
   render();
 }
 function footer() {
@@ -71,6 +90,88 @@ function footer() {
       ${step === 4 ? (form.visibility === "private" ? "Post privately" : "Post publicly") : "Continue"} ${icon("arrow", 17)}
     </button>
   </div>`;
+}
+function regionSelector() {
+  const selected = place.names?.[form.unit] || place.name || "Choose a region";
+  if (!regionOpen)
+    return html`<button type="button" class="region-selected" data-region-open>
+      <span>${icon("pin", 18)}</span><span><b>${esc(selected)}</b><small>Tap to search, follow, or use your location</small></span>${icon("down", 16)}
+    </button>`;
+  return html`<div class="region-picker" data-region-picker>
+    <div class="region-picker-head"><b>Choose a region</b><button type="button" data-region-close aria-label="Close region picker">${icon("close", 16)}</button></div>
+    <div class="region-picker-actions"><button type="button" data-region-location>${icon("pin", 16)} Use my location</button></div>
+    <label>Search<input id="region-query" type="search" value="${esc(regionQuery)}" placeholder="Street, society, village, town, district…" autocomplete="off" /></label>
+    <div class="region-results">
+      ${!regionQuery.trim()
+        ? knownRegions.slice(0, 12).map((item) => html`<button type="button" data-region-id="${esc(item.id)}" data-region-name="${esc(item.name)}" data-region-district="${esc(item.district || "")}">
+            <span>${esc(item.local ? "Current area" : item.path?.length ? "Nearby level" : "Saved / followed")}</span><b>${esc(item.name)}</b>${form.unit === item.id ? icon("check", 16) : icon("chevron", 16)}
+          </button>`).join("")
+        : regionResults.length
+          ? regionResults.map((item) => html`<button type="button" data-region-result="${esc(JSON.stringify(item))}">
+              <span>${esc(item.label || item.path?.join(", ") || item.district || "Region")}</span><b>${esc(item.name)}</b>${icon("chevron", 16)}
+            </button>`).join("")
+          : html`<p class="muted">${regionQuery.trim().length < 2 ? "Type at least 2 characters." : "No region found."}</p>`}
+    </div>
+  </div>`;
+}
+async function chooseRegion(item) {
+  let result = item;
+  if (!result.unit && !result.path?.length && result.name) {
+    const matches = await get("/v2/places?q=" + encodeURIComponent(result.name)).catch(() => ({ items: [] }));
+    result = (matches.items || []).find((x) => x.unit === item.id) || (matches.items || [])[0] || result;
+  }
+  const id = result.unit || result.id;
+  const hint = result.district || districtOf(id, result.path || []);
+  const chosen = await unit(id, { id, path: result.path || [], district: hint }).catch(() => null);
+  if (!chosen) {
+    toast("That region could not be opened. Search for its district or state as well.");
+    return;
+  }
+  place = { ...chosen, path: chosen.path || result.path || [id], district: hint || "", names: {} };
+  for (const part of place.path) {
+    try { place.names[part] = (await unit(part, { path: place.path, district: districtOf(part, place.path) })).name; }
+    catch { place.names[part] = part === id ? chosen.name : part; }
+  }
+  form.unit = id;
+  form.geo = {};
+  regionOpen = false;
+  regionQuery = "";
+  regionResults = [];
+  persist();
+  render();
+  responsible();
+}
+function bindRegionPicker() {
+  document.querySelector("[data-region-open]")?.addEventListener("click", () => { regionOpen = true; render(); setTimeout(() => document.querySelector("#region-query")?.focus(), 0); });
+  document.querySelector("[data-region-close]")?.addEventListener("click", () => { regionOpen = false; render(); });
+  document.querySelectorAll("[data-region-result]").forEach((button) => button.addEventListener("click", () => chooseRegion(JSON.parse(button.dataset.regionResult))));
+  document.querySelectorAll("[data-region-id]").forEach((button) => button.addEventListener("click", () => chooseRegion({ id: button.dataset.regionId, name: button.dataset.regionName, district: button.dataset.regionDistrict, path: place.path?.includes(button.dataset.regionId) ? place.path : [] })));
+  document.querySelector("[data-region-location]")?.addEventListener("click", async (event) => {
+    const button = event.currentTarget;
+    button.disabled = true;
+    try {
+      const at = await position();
+      const found = await placeAt(at.coords.latitude, at.coords.longitude);
+      if (!found) throw Error("No region boundary is available at your location.");
+      await chooseRegion(found);
+    } catch (error) { toast(error.message || "Could not use your location."); }
+    finally { button.disabled = false; }
+  });
+  const input = document.querySelector("#region-query");
+  if (input) {
+    let timer;
+    input.addEventListener("input", async () => {
+      regionQuery = input.value;
+      clearTimeout(timer);
+      timer = setTimeout(async () => {
+        if (regionQuery.trim().length < 2) { regionResults = []; render(); return; }
+        const found = await get("/v2/places?q=" + encodeURIComponent(regionQuery.trim())).catch(() => ({ items: [] }));
+        regionResults = found.items || [];
+        render();
+        document.querySelector("#region-query")?.focus();
+      }, 250);
+    });
+  }
 }
 function render() {
   const h = ["Tell us what happened.", "Make it clear.", "Where is it?", "One last look."][step - 1];
@@ -181,18 +282,7 @@ ${esc(form.text)}</textarea
         : ""}`;
   if (step === 3)
     body = html`<p>Choose the smallest place that makes sense. For a wider problem, pick the town, district, state or India.</p>
-      <label
-        >Place<select id="compose-unit">
-          ${(place.path || [place.id])
-            .map(
-              (id) =>
-                html`<option value="${esc(id)}" ${id === form.unit ? "selected" : ""}>
-                  ${esc(place.names?.[id] || (id === place.id ? place.name : "Place"))}
-                </option>`,
-            )
-            .join("")}
-        </select></label
-      ><label
+      <label>Place</label>${regionSelector()}<label
         >Address (optional)<input
           id="compose-address"
           placeholder="Street, landmark or nearby place"
@@ -273,12 +363,7 @@ ${esc(form.text)}</textarea
     };
   }
   if (step === 3) {
-    document.querySelector("#compose-unit").onchange = async () => {
-      capture();
-      const data = await json("taxonomy.json");
-      cats = (data.categories || []).filter((item) => item.levels?.includes(unitType(form.unit)));
-      responsible();
-    };
+    bindRegionPicker();
     document.querySelector("#compose-photo").onchange = (e) => prepare(e.target.files, "photo");
     document.querySelector("#compose-video").onchange = (e) => prepare(e.target.files, "video");
   }

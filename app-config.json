@@ -568,7 +568,7 @@
   {
    "id": "areadost",
    "package": "com.areadost.app",
-   "title": "{region} on Area Dost",
+   "title": "{region} on My Area",
    "text": "Follow your area, native place and work in one feed. Talk in local groups.",
    "cta": "Join",
    "icon": "https://play-lh.googleusercontent.com/pcsb/AEecphZnyQgYUpyTN5MEWRz9BU6uyxHyWyqbbvBq_F5FQ7kivGdcUVPffBnFAhR2cU7iszzp93MBIVpjfH_gv41ZCf1LkJ6N5Bg=s128",
@@ -576,7 +576,7 @@
    "regions": null,
    "enabled": false,
    "fallback": {
-    "title": "Your area on Area Dost",
+    "title": "Your area on My Area",
     "text": "Local news and groups from your area."
    }
   }

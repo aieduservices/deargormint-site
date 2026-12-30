@@ -15,7 +15,7 @@ const ROLES = {
   legislative: [
     ["ward_member", "Gram Panchayat ward member"],
     ["sarpanch", "Sarpanch / Mukhiya"],
-    ["ward_councillor", "Ward councillor / corporator"],
+    ["ward_councillor", "Ward commissioner / councillor / corporator"],
     ["block_chair", "Block / Panchayat Samiti chairperson"],
     ["ulb_head", "Mayor / ULB chairperson"],
     ["zp_chair", "Zila Parishad chairperson"],
