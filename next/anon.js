@@ -1,8 +1,23 @@
 import { html, esc } from "/next/ui.js?v=1";
 import { user } from "/next/auth.js?v=7";
 
+// Choosing to post without a name: say at once what that costs.
+document.addEventListener("change", (event) => {
+  const box = event.target;
+  if (box?.name !== "asMe" || box.id === "comment-as-me" || box.checked) return;
+  const dialog = document.createElement("dialog");
+  dialog.className = "nx-dialog";
+  dialog.innerHTML = html`<h2>Posting anonymously</h2>
+    <p>This post will not be linked to your account. <b>Follow the post to get notifications about it.</b></p>
+    <p class="nx-dialog-note">This browser follows it for you for 24 hours.</p>
+    <form method="dialog" class="nx-dialog-actions"><button autofocus>OK</button></form>`;
+  document.body.append(dialog);
+  dialog.addEventListener("close", () => dialog.remove());
+  dialog.showModal();
+});
+
 /**
- * The "Post as me" / "Comment as me" switch, off by default. Without sign-in there is no name to show,
+ * The "Post as me" (on by default) / "Comment as me" (off by default) switch. Without sign-in there is no name to show,
  * so readers see a short note instead: the item is posted anonymously as a guest.
  */
 export function asMeSwitch(id, checked, label, hint) {

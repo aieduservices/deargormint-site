@@ -1,13 +1,15 @@
 import { html } from "/next/ui.js?v=1";
 import { json, unit, levelName, districtOf, unitType } from "/next/data.js?v=4";
 import { post, get, below, scope } from "/next/api.js?v=16";
-import { mine, anonymousDialog } from "/next/alerts.js?v=8";
+import { mine, anonymousDialog } from "/next/alerts.js?v=9";
 import { ensure, user } from "/next/auth.js?v=7";
-import { asMeSwitch } from "/next/anon.js?v=6";
+import { asMeSwitch } from "/next/anon.js?v=7";
+import { here, hereSwitch } from "/next/here.js?v=1";
 import { sheet, closeSheet, esc, toast, empty } from "/next/ui.js?v=1";
 import { icon } from "/next/icons.js?v=1";
 import { picking, subscribe, position, placeAt } from "/next/map.js?v=7";
 let step = 1,
+  spot = null,
   form = { text: "", title: "", cat: "", sub: "", type: "problem", severity: 2, visibility: "public", geo: {}, media: [] },
   place,
   levels = [],
@@ -47,6 +49,11 @@ export async function compose(u, cat = "") {
     form.sub = "";
     form.fixedCat = cat;
   }
+  spot = null;
+  here().then((point) => {
+    spot = point;
+    if (point && step === 4) render();
+  });
   files = [];
   picked = [];
   regionOpen = false;
@@ -319,7 +326,8 @@ ${esc(form.text)}</textarea
         <option value="private" ${form.visibility === "private" ? "selected" : ""}>Private — region members only</option>
       </select></label>
       <small class="muted">${form.visibility === "private" ? "Private posts need sign-in and are shown only to signed-in people following this region." : "Public posts can appear on deargormint.com and in anyone's public region feed."}</small>
-      ${asMeSwitch("compose-as-me", form.asMe, "Post as me", "Off: posted anonymously, nothing links it to you. On: your profile name is shown.")}
+      ${asMeSwitch("compose-as-me", form.asMe !== false, "Post as me", "On: your profile name is shown. Off: posted anonymously, nothing links it to you.")}
+      ${spot && !form.geo.point ? hereSwitch("compose-here", spot, form.here !== false) : ""}
       <div class="preview">
         <span class="eyebrow">${esc(form.cat === "auto" || !form.cat ? "✨ Auto — we’ll route it" : form.customCategory || cats.find((x) => x.id === form.cat)?.name || "Other")}</span>
         <h3>${esc(form.title || form.text.slice(0, 90))}</h3>
@@ -409,7 +417,8 @@ function capture() {
   }
   if (step === 4) {
     form.visibility = get("visibility")?.value === "private" ? "private" : "public";
-    form.asMe = !!get("as-me")?.checked && !!user();
+    if (get("as-me")) form.asMe = get("as-me").checked;
+    if (get("here")) form.here = get("here").checked;
   }
   persist();
 }
@@ -510,10 +519,10 @@ export async function next() {
         unit: form.unit || place.id,
         type: form.type,
         severity: form.severity,
-        geo: form.geo,
+        geo: spot && form.here !== false && !form.geo.point ? { ...form.geo, point: spot } : form.geo,
         media: form.media,
         tags: form.tags || [],
-        asMe: !!form.asMe,
+        asMe: form.asMe !== false && !!user(),
         visibility: form.visibility === "private" ? "private" : "public",
       };
       const district = districtOf(data.unit, p);

@@ -4,9 +4,9 @@ import { esc, empty, skeleton, ago, toast, sheet, closeSheet, source, follow, sy
 import { icon } from "/next/icons.js?v=1";
 import { json, unit as findUnit, districtOf, unitType } from "/next/data.js?v=4";
 import { user } from "/next/auth.js?v=7";
-import { asMeSwitch, guestTag } from "/next/anon.js?v=6";
+import { asMeSwitch, guestTag } from "/next/anon.js?v=7";
 import { showGeo } from "/next/map.js?v=7";
-import { followButton, viewed, remember } from "/next/alerts.js?v=8";
+import { followButton, viewed, remember } from "/next/alerts.js?v=9";
 import { autoTranslate, translation, translated, canTranslate, translateLabel } from "/next/i18n.js?v=8";
 
 let active;
@@ -372,7 +372,9 @@ export async function openIssue(id) {
           <p class="issue-text" translate="no">${esc(item.text)}</p>
           ${translation(item) || canTranslate((item.title || "") + " " + (item.text || "")) ? html`<button type="button" class="text-button tr-toggle" data-tr-post>${translateLabel(item)}</button>` : ""}
           ${agentLine(item)}
-          ${item.geo?.address ? html`<p class="address">${icon("pin", 18)} ${esc(item.geo.address)}</p>` : ""}${media(
+          ${item.geo?.address ? html`<p class="address">${icon("pin", 18)} ${esc(item.geo.address)}</p>` : ""}${item.geo?.point
+            ? html`<p class="address">${icon("pin", 18)} <a href="https://www.google.com/maps/search/?api=1&query=${esc(item.geo.point.join(","))}" target="_blank" rel="noopener" translate="no">${esc(item.geo.point.join(", "))}</a></p>`
+            : ""}${media(
             item,
           )}
           <div class="responsible">

@@ -2,7 +2,7 @@ import { get } from "/next/api.js?v=16";
 import { html, esc, toast, money } from "/next/ui.js?v=1";
 import { unit as findUnit, json } from "/next/data.js?v=4";
 import { position, placeAt, select } from "/next/map.js?v=7";
-import { issueCard } from "/next/issues.js?v=21";
+import { issueCard } from "/next/issues.js?v=22";
 import { tipForm } from "/next/research.js?v=3";
 import { ensure, user } from "/next/auth.js?v=7";
 

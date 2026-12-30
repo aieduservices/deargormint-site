@@ -464,7 +464,8 @@ export function anonymousDialog(id) {
   dialog.innerHTML = html`<h2 id="nx-dialog-title">🕶️ Posted anonymously</h2>
     <p>Your post is public without your name. For the next <b>24 hours</b> this device keeps a private key, so you can
       delete the post and get alerts when someone replies.</p>
-    <p>After 24 hours the key is erased. Then nobody, not even this device, can link the post to you.</p>
+    <p>After 24 hours the key is erased. Then nobody, not even this device, can link the post to you.
+      <b>Follow the post to keep getting notifications about it.</b></p>
     <p class="nx-dialog-note">Want to cut the link right now? Choose “Forget now”. You will no longer be able to delete the post.</p>
     <div class="nx-dialog-actions">
       <button type="button" class="nx-forget">Forget now</button>

@@ -3,11 +3,12 @@ import { user, ensure, auth } from "/next/auth.js?v=7";
 import { json, districtOf, unit } from "/next/data.js?v=4";
 import { placeAt, position } from "/next/map.js?v=7";
 import { esc, html, toast } from "/next/ui.js?v=1";
-import { uploadMedia } from "/next/compose.js?v=21";
-import { openIssue } from "/next/issues.js?v=21";
-import { followButton, bellButton, paintBells, mine, anonymousDialog } from "/next/alerts.js?v=8";
+import { uploadMedia } from "/next/compose.js?v=22";
+import { openIssue } from "/next/issues.js?v=22";
+import { followButton, bellButton, paintBells, mine, anonymousDialog } from "/next/alerts.js?v=9";
 import { autoTranslate, translation, translated, canTranslate, translateLabel, langPicker } from "/next/i18n.js?v=8";
-import { guestTag } from "/next/anon.js?v=6";
+import { guestTag } from "/next/anon.js?v=7";
+import { here, hereSwitch } from "/next/here.js?v=1";
 
 const MAX_BYTES = 30 * 1024 * 1024;
 const MAX_SECONDS = 180;
@@ -869,7 +870,7 @@ async function feedPage(panel, categories, current) {
     ${hero(
       "LIVE FROM YOUR STREETS",
       "Citizen <em>reporter</em>",
-      "News from real people in real places. Anonymous by default.",
+      "News from real people in real places.",
       html`<div class="vx-hero-actions">
         <span class="vx-hero-row">${bellButton("vx-bell")}<a class="vx-cta" href="#/report-video">➕ Post</a></span>
         ${user()
@@ -882,7 +883,7 @@ async function feedPage(panel, categories, current) {
     ${nudge
       ? html`<div class="vx-nudge" role="note">
           <span>👋</span>
-          <p><b>Get a feed for your area.</b> Sign in to follow your state, district or village and the topics you care about. Posting stays anonymous.</p>
+          <p><b>Get a feed for your area.</b> Sign in to follow your state, district or village and the topics you care about. You can still post anonymously.</p>
           <div><button type="button" class="vx-cta vx-signin">Sign in</button><button type="button" class="vx-ghost vx-later">Not now</button></div>
         </div>`
       : ""}
@@ -1274,7 +1275,7 @@ function reportPage(panel, categories) {
     ${hero(
       "CITIZEN REPORTER",
       "Seen something? <em>Share it.</em>",
-      "Post a few words, a photo or a video. Anonymous unless you choose otherwise.",
+      "Post a few words, a photo or a video. Under your name, or anonymously.",
       html`<a class="vx-ghost" href="#/videos">▶ Watch</a>`,
     )}
     <form class="vx-form" novalidate>
@@ -1349,10 +1350,10 @@ function reportPage(panel, categories) {
       <div class="vx-submit">
         ${user()
           ? html`<label class="vx-asme">
-              <input type="checkbox" name="asMe" />
-              <span><b>Post as me</b><small>Off: anonymous, nothing links this post to you. On: your profile name is shown.</small></span>
+              <input type="checkbox" name="asMe" checked />
+              <span><b>Post as me</b><small>On: your profile name is shown. Off: anonymous, nothing links this post to you.</small></span>
             </label>`
-          : html`<p class="vx-guest-note">🔒 Sign in to publish. Your post is still anonymous unless you turn on “Post as me.”
+          : html`<p class="vx-guest-note">🔒 Sign in to publish. Your name is shown unless you switch off “Post as me.”
               <button type="button" class="vx-link" data-action="auth">Sign in</button></p>`}
         <label class="vx-asme">
           <input type="checkbox" name="privatePost" />
@@ -1387,11 +1388,16 @@ function reportPage(panel, categories) {
   const signedIn = () => {
     const note = form.querySelector(".vx-guest-note");
     if (!note || !user()) return;
-    note.outerHTML = html`<label class="vx-asme"><input type="checkbox" name="asMe" />
-      <span><b>Post as me</b><small>Off: anonymous, nothing links this post to you. On: your profile name is shown.</small></span></label>`;
+    note.outerHTML = html`<label class="vx-asme"><input type="checkbox" name="asMe" checked />
+      <span><b>Post as me</b><small>On: your profile name is shown. Off: anonymous, nothing links this post to you.</small></span></label>`;
   };
   window.addEventListener("nx-auth", signedIn);
   onLeave(() => window.removeEventListener("nx-auth", signedIn));
+  let spot = null;
+  here().then((point) => {
+    spot = point;
+    if (point && form.isConnected) form.querySelector(".vx-submit").insertAdjacentHTML("afterbegin", hereSwitch("vx-here", point, true));
+  });
   let source = "text";
   let file = null;
   let uploaded = null;
@@ -1703,7 +1709,7 @@ function reportPage(panel, categories) {
         sub: cat === "auto" ? undefined : form.elements.sub.value || "other",
         type: "news",
         severity: 2,
-        geo: {},
+        geo: spot && form.elements.addHere?.checked ? { point: spot } : {},
         tags: (commitTags(), [...ownTags]),
         post: true,
         asMe: !!form.elements.asMe?.checked,
