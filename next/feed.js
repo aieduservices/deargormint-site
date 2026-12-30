@@ -3,7 +3,7 @@ import { get, put } from "/next/api.js?v=16";
 import { esc, empty, skeleton, toast, follow, syncFollows } from "/next/ui.js?v=1";
 import { icon } from "/next/icons.js?v=1";
 import { user } from "/next/auth.js?v=7";
-import { issueCard } from "/next/issues.js?v=20";
+import { issueCard } from "/next/issues.js?v=21";
 import { json } from "/next/data.js?v=4";
 
 let cursor = null;
