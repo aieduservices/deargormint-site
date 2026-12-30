@@ -1495,6 +1495,8 @@ a:hover {
 .region-search-line { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 7px; }
 .region-search-line > input { min-width: 0; width: 100%; margin: 0; }
 .region-search-line > button { width: 34px; height: 34px; display: grid; place-items: center; color: var(--amber); background: #263438; border-radius: 7px; }
+.region-search-line > .vx-locate { min-height: 0; margin: 0; border: 0; }
+.region-results > button i { grid-column: 2; grid-row: 1 / 3; align-self: center; font-style: normal; }
 .region-picker-head, .region-picker-actions { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .region-picker-head > button { padding: 5px; background: transparent; color: #c4cec7; }
 .region-picker-actions { margin: 8px 0; justify-content: flex-start; }

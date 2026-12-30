@@ -1,6 +1,6 @@
 import { get, put, post, mediaUrl, TRACE_MS } from "/next/api.js?v=16";
 import { user, ensure, auth } from "/next/auth.js?v=7";
-import { children, json, districtOf, unit } from "/next/data.js?v=4";
+import { json, districtOf, unit } from "/next/data.js?v=4";
 import { placeAt, position } from "/next/map.js?v=7";
 import { esc, html, toast } from "/next/ui.js?v=1";
 import { uploadMedia } from "/next/compose.js?v=19";
@@ -177,108 +177,115 @@ function leave() {
 }
 
 function placePicker(container, onChange = () => {}) {
-  const path = [{ id: "IN", name: "India", path: ["IN"] }];
-  container.innerHTML = html`<button type="button" class="vx-locate">📍 Use my current location</button>
-    <div class="vx-crumb" aria-live="polite"></div>
-    <div class="vx-levels"></div>
-    <small class="vx-hint"></small>`;
-  const crumb = container.querySelector(".vx-crumb");
-  const levels = container.querySelector(".vx-levels");
-  const hint = container.querySelector(".vx-hint");
-  const locateButton = container.querySelector(".vx-locate");
-  let generation = 0;
-  function levelSelect(parent, options, depth) {
-    const select = document.createElement("select");
-    select.setAttribute("aria-label", "Areas in " + parent.name);
-    select.add(new Option("Everywhere in " + parent.name, ""));
-    for (const area of options) select.add(new Option(area.name, area.id));
-    select.onchange = () => {
-      while (select.nextSibling) select.nextSibling.remove();
-      path.length = depth;
-      if (select.value) {
-        path.push(options[select.selectedIndex - 1]);
-        expand();
-      } else {
-        generation++;
-        hint.textContent = "";
-        show();
-      }
+  let selected = { id: "IN", name: "India", path: ["IN"] };
+  let saved = [{ ...selected, label: "Selected area · level 0" }];
+  let results = [];
+  let searching = false;
+  let open = false;
+  let timer;
+  let presetChosen = false;
+
+  const render = () => {
+    const items = searching ? results : saved;
+    container.innerHTML = html`<div class="region-picker">
+      <div class="region-search-line">
+        <span aria-hidden="true">📍</span>
+        <input type="search" value="${esc(selected.name)}" aria-label="Search region" placeholder="Street, society, village, town, district…" autocomplete="off" />
+        <button type="button" class="vx-locate" aria-label="Use my current location" title="Use my current location">◎</button>
+      </div>
+      <div class="region-results" ${open ? "" : "hidden"}>
+        ${items.length
+          ? items.map((item) => html`<button type="button" data-id="${esc(item.id || item.unit || "")}" data-name="${esc(item.name || item.label || "Region")}" data-district="${esc(item.district || "")}" data-path="${esc(JSON.stringify(item.path || []))}">
+              <span>${esc(item.label || item.context || (item.local ? "Selected area · level 0" : "Saved / followed"))}</span>
+              <b>${esc(item.name || item.label || "Region")}</b><i>${selected.id === (item.id || item.unit) ? "✓" : "›"}</i>
+            </button>`).join("")
+          : html`<p class="muted">${searching ? "No region found." : "Search for a region."}</p>`}
+      </div>
+      <small class="vx-hint"></small>
+    </div>`;
+    const input = container.querySelector("input");
+    const list = container.querySelector(".region-results");
+    const hint = container.querySelector(".vx-hint");
+    input.onfocus = () => { open = true; input.select(); list.hidden = false; };
+    input.oninput = () => {
+      open = true;
+      list.hidden = false;
+      searching = true;
+      const query = input.value.trim();
+      clearTimeout(timer);
+      timer = setTimeout(async () => {
+        if (query.length < 2) { results = []; render(); return; }
+        try {
+          if (!user()) await ensure();
+          const data = await get("/v2/places?q=" + encodeURIComponent(query), { auth: true });
+          results = (data.items || []).slice(0, 12).map((item) => ({ ...item, id: item.unit || item.id, local: false }));
+        } catch (error) {
+          hint.textContent = error.message || "Could not search regions.";
+          results = [];
+        }
+        render();
+      }, 180);
     };
-    return select;
-  }
-  // Opens every level down to the given place, as if the person had picked each one.
-  async function goTo(ids) {
-    const request = ++generation;
-    levels.replaceChildren();
-    path.length = 1;
-    for (const id of ids.slice(1)) {
-      const parent = path.at(-1);
-      const options = await children(parent.id, parent);
-      if (request !== generation) return;
-      const index = options.findIndex((area) => area.id === id);
-      if (index < 0) break;
-      const select = levelSelect(parent, options, path.length);
-      select.value = id;
-      levels.append(select);
-      path.push(options[index]);
-    }
-    await expand();
-  }
-  locateButton.onclick = async () => {
-    locateButton.disabled = true;
-    locateButton.textContent = "📍 Finding where you are…";
-    try {
-      const p = await position();
-      const found = await placeAt(p.coords.latitude, p.coords.longitude);
-      if (!found) throw Error("No boundary data is available for this location.");
-      const place = await unit(found.id, { district: found.district, id: found.id, name: found.name });
-      await goTo(place.path || ["IN"]);
-      const accuracy = p.coords.accuracy > 100 ? " Accuracy is about " + Math.round(p.coords.accuracy) + " metres, so check it." : "";
-      hint.textContent = (found.note || "") + "Set from your location; your exact position is not sent." + accuracy;
-    } catch (error) {
-      hint.textContent = error.message || "Could not find your location.";
-    } finally {
-      locateButton.disabled = false;
-      locateButton.textContent = "📍 Use my current location";
-    }
+    list.onclick = async (event) => {
+      const button = event.target.closest("[data-id]");
+      if (!button) return;
+      const item = { id: button.dataset.id, name: button.dataset.name, district: button.dataset.district, path: JSON.parse(button.dataset.path || "[]") };
+      await choose(item);
+    };
+    container.querySelector("button.vx-locate").onclick = async (event) => {
+      const button = event.currentTarget;
+      button.disabled = true;
+      hint.textContent = "Finding where you are…";
+      try {
+        const at = await position();
+        const found = await placeAt(at.coords.latitude, at.coords.longitude);
+        if (!found) throw Error("No boundary data is available for this location.");
+        await choose(found);
+        hint.textContent = "Set from your location. Your exact position was not posted.";
+      } catch (error) {
+        hint.textContent = error.message || "Could not find your location.";
+      } finally { button.disabled = false; }
+    };
   };
-  const show = () => {
-    crumb.innerHTML = path.map((p) => html`<span>${esc(p.name)}</span>`).join("<i>›</i>");
-    onChange(path.at(-1));
-  };
-  async function expand() {
-    const request = ++generation;
-    const parent = path.at(-1);
-    show();
-    hint.textContent = "Loading smaller areas…";
-    try {
-      const options = await children(parent.id, parent);
-      if (request !== generation) return;
-      hint.textContent = options.length ? "Go as small as a village or ward, or keep the whole area." : "";
-      if (!options.length) return;
-      levels.append(levelSelect(parent, options, path.length));
-    } catch (error) {
-      if (request === generation) hint.textContent = "Could not load smaller areas: " + error.message;
+
+  async function choose(item, update = true) {
+    presetChosen = true;
+    const id = item.unit || item.id;
+    const district = item.district || districtOf(id, item.path || []);
+    let chosen;
+    try { chosen = await unit(id, { id, name: item.name, district, path: item.path }); }
+    catch { chosen = { ...item, id, district, path: item.path?.length ? item.path : [id] }; }
+    selected = { ...chosen, id, name: chosen.name || item.name || id, district, path: chosen.path || item.path || [id] };
+    open = false;
+    searching = false;
+    results = [];
+    if (update) {
+      render();
+      onChange(selected);
     }
   }
-  expand();
-  const current = () => path.at(-1);
-  // Opens the picker at a known place (from Explore); places missing from the static data are kept as they are.
-  current.preset = async (place) => {
+
+  async function loadSaved() {
+    if (!user()) { render(); return; }
     try {
-      const known = await unit(place.id, { district: place.district, id: place.id, name: place.name });
-      if (known.path?.length > 1 && known.path.at(-1) === place.id) {
-        await goTo(known.path);
-        if (path.at(-1)?.id === place.id) return;
-      }
+      const profile = await get("/v2/me", { auth: true });
+      const homePath = profile.homePath || [];
+      const home = profile.home && { id: profile.home, name: profile.subLabels?.["u:" + profile.home] || "My home", district: homePath.find((x) => x.startsWith("D")) || "", path: homePath, label: "Home" };
+      const followed = (profile.subs || []).filter((tag) => tag.startsWith("u:")).map((tag) => ({
+        id: tag.slice(2), name: profile.subLabels?.[tag] || "Followed region", path: [], label: "Followed region",
+      }));
+      saved = [...(home ? [home] : []), ...homePath.slice().reverse().map((id, level) => ({ id, name: profile.subLabels?.["u:" + id] || (level === 0 && home ? home.name : id), path: homePath, label: "Level " + level })), ...followed]
+        .filter((item, index, all) => item.id && all.findIndex((other) => other.id === item.id) === index).slice(0, 12);
+      if (!presetChosen && home) await choose(home, false);
+      if (!saved.length) saved = [{ ...selected, label: "Selected area · level 0" }];
     } catch {}
-    generation++;
-    levels.replaceChildren();
-    path.length = 1;
-    path.push({ id: place.id, name: place.name || place.id, district: place.district, path: ["IN", ...(place.district && place.district !== place.id ? [place.district] : []), place.id] });
-    hint.textContent = "";
-    show();
-  };
+    render();
+  }
+
+  render();
+  loadSaved();
+  const current = () => selected;
+  current.preset = (place) => choose(place);
   return current;
 }
 
@@ -1337,8 +1344,8 @@ function reportPage(panel, categories) {
               <input type="checkbox" name="asMe" />
               <span><b>Post as me</b><small>Off: anonymous, nothing links this post to you. On: your profile name is shown.</small></span>
             </label>`
-          : html`<p class="vx-guest-note">🕶️ No sign-in needed: you’ll post anonymously as a guest.
-              <button type="button" class="vx-link" data-action="auth">Sign in</button> to post under your name.</p>`}
+          : html`<p class="vx-guest-note">🔒 Sign in to publish. Your post is still anonymous unless you turn on “Post as me.”
+              <button type="button" class="vx-link" data-action="auth">Sign in</button></p>`}
         <div class="vx-progress" hidden><i></i></div>
         <p class="vx-error" role="status"></p>
         <button class="vx-cta vx-publish">Publish</button>
@@ -1674,6 +1681,7 @@ function reportPage(panel, categories) {
     const progress = form.querySelector(".vx-progress");
     const bar = progress.querySelector("i");
     try {
+      await ensure();
       const place = current();
       const payload = {
         title: text.split("\n")[0].slice(0, 90),
@@ -1710,7 +1718,7 @@ function reportPage(panel, categories) {
         payload.media = photos.map((p) => p.id);
       }
       bar.style.width = "100%";
-      const item = await post("/v2/issues", payload);
+      const item = await post("/v2/issues", payload, { auth: true });
       const anonymous = !payload.asMe || !user();
       mine.add(item, anonymous);
       celebrate(!anonymous);
