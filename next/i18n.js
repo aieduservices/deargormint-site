@@ -60,7 +60,7 @@ async function load(code) {
   cache = {};
   if (code === "en") return;
   try {
-    const response = await fetch("/next/ui-" + code + ".json?v=2");
+    const response = await fetch("/next/ui-" + code + ".json?v=3");
     if (response.ok && code === lang) cache = await response.json();
   } catch {
     // Without the file the interface stays in English.
