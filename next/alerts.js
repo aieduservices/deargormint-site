@@ -211,7 +211,7 @@ function reasons(d, seen) {
     const step = {
       asking: "🤖 The assistant has a question about this post",
       drafted: "✉️ An email draft for the authority is ready",
-      sent: "📨 The email was sent to the authority",
+      sent: "📨 The author marked the email as sent",
       resolved: "✅ Marked as resolved",
     }[d.agent.state];
     if (step) out.push(html`<span>${step}</span>`);
