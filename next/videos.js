@@ -1346,11 +1346,15 @@ function reportPage(panel, categories) {
             </label>`
           : html`<p class="vx-guest-note">🔒 Sign in to publish. Your post is still anonymous unless you turn on “Post as me.”
               <button type="button" class="vx-link" data-action="auth">Sign in</button></p>`}
+        <label class="vx-asme">
+          <input type="checkbox" name="privatePost" />
+          <span><b>Members only</b><small>Off by default: the post is public. On: only members of the selected region can see it.</small></span>
+        </label>
         <div class="vx-progress" hidden><i></i></div>
         <p class="vx-error" role="status"></p>
         <button class="vx-cta vx-publish">Publish</button>
       </div>
-      <small class="vx-legal">Public post. Only share what you have the right to publish; blur faces and number plates
+      <small class="vx-legal">Posts are public by default. Only share what you have the right to publish; blur faces and number plates
         where you can. Not an emergency service: call 112.
         <a href="/privacy" target="_blank" rel="noopener">Privacy</a> ·
         <a href="/terms" target="_blank" rel="noopener">Terms</a></small>
@@ -1695,6 +1699,7 @@ function reportPage(panel, categories) {
         tags: (commitTags(), [...ownTags]),
         post: true,
         asMe: !!form.elements.asMe?.checked,
+        visibility: form.elements.privatePost?.checked ? "private" : "public",
       };
       const district = place.district || districtOf(place.id, place.path || []);
       if (district) payload.district = district;
