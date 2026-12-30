@@ -1491,12 +1491,15 @@ a:hover {
 }
 .region-selected span:nth-child(2) { display: grid; gap: 2px; }
 .region-selected small { color: #aeb9b3; }
-.region-picker { border: 1px solid #3b4a4e; background: #182326; border-radius: 8px; padding: 10px; }
+.region-picker { border: 1px solid #3b4a4e; background: #182326; border-radius: 8px; padding: 8px; }
+.region-search-line { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 7px; }
+.region-search-line > input { min-width: 0; width: 100%; margin: 0; }
+.region-search-line > button { width: 34px; height: 34px; display: grid; place-items: center; color: var(--amber); background: #263438; border-radius: 7px; }
 .region-picker-head, .region-picker-actions { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .region-picker-head > button { padding: 5px; background: transparent; color: #c4cec7; }
 .region-picker-actions { margin: 8px 0; justify-content: flex-start; }
 .region-picker-actions > button { display: flex; gap: 5px; align-items: center; color: var(--amber); background: #263438; border-radius: 5px; padding: 7px 10px; }
-.region-results { max-height: 235px; overflow: auto; display: grid; gap: 5px; }
+.region-results { max-height: 205px; margin-top: 8px; overflow: auto; display: grid; gap: 5px; }
 .region-results > button { display: grid; grid-template-columns: 1fr auto; gap: 2px 8px; text-align: left; color: inherit; background: #223035; border-radius: 6px; padding: 9px 10px; }
 .region-results > button span { grid-column: 1 / 2; color: #aeb9b3; font-size: 11px; }
 .region-results > button b { grid-column: 1 / 2; font-size: 13px; }

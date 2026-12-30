@@ -16,6 +16,7 @@ let step = 1,
   files = [],
   picked = [],
   regionOpen = false,
+  regionSearching = false,
   regionQuery = "",
   regionResults = [],
   knownRegions = [];
@@ -49,7 +50,8 @@ export async function compose(u, cat = "") {
   files = [];
   picked = [];
   regionOpen = false;
-  regionQuery = "";
+  regionSearching = false;
+  regionQuery = place?.name || "";
   regionResults = [];
   knownRegions = [];
   try {
@@ -69,7 +71,7 @@ export async function compose(u, cat = "") {
       place.names[id] = x.name;
     }
   } catch {}
-  knownRegions = (place.path || [place.id]).map((id, i) => ({ id, name: place.names?.[id] || (id === place.id ? place.name : id), path: place.path || [place.id], district: districtOf(id, place.path || []), local: id === place.id })).filter((x, i, all) => all.findIndex((y) => y.id === x.id) === i);
+  knownRegions = (place.path || [place.id]).slice().reverse().map((id, level) => ({ id, name: place.names?.[id] || (id === place.id ? place.name : id), path: place.path || [place.id], district: districtOf(id, place.path || []), local: id === place.id, level })).filter((x, i, all) => all.findIndex((y) => y.id === x.id) === i);
   if (user()) {
     try {
       const profile = await get("/v2/me", { auth: true });
@@ -92,25 +94,20 @@ function footer() {
   </div>`;
 }
 function regionSelector() {
-  const selected = place.names?.[form.unit] || place.name || "Choose a region";
-  if (!regionOpen)
-    return html`<button type="button" class="region-selected" data-region-open>
-      <span>${icon("pin", 18)}</span><span><b>${esc(selected)}</b><small>Tap to search, follow, or use your location</small></span>${icon("down", 16)}
-    </button>`;
+  const items = regionSearching ? regionResults : knownRegions.slice(0, 12);
   return html`<div class="region-picker" data-region-picker>
-    <div class="region-picker-head"><b>Choose a region</b><button type="button" data-region-close aria-label="Close region picker">${icon("close", 16)}</button></div>
-    <div class="region-picker-actions"><button type="button" data-region-location>${icon("pin", 16)} Use my location</button></div>
-    <label>Search<input id="region-query" type="search" value="${esc(regionQuery)}" placeholder="Street, society, village, town, district…" autocomplete="off" /></label>
-    <div class="region-results">
-      ${!regionQuery.trim()
-        ? knownRegions.slice(0, 12).map((item) => html`<button type="button" data-region-id="${esc(item.id)}" data-region-name="${esc(item.name)}" data-region-district="${esc(item.district || "")}">
-            <span>${esc(item.local ? "Current area" : item.path?.length ? "Nearby level" : "Saved / followed")}</span><b>${esc(item.name)}</b>${form.unit === item.id ? icon("check", 16) : icon("chevron", 16)}
+    <div class="region-search-line">
+      ${icon("pin", 17)}
+      <input id="region-query" type="search" value="${esc(regionQuery)}" aria-label="Search region" placeholder="Street, society, village, town, district…" autocomplete="off" />
+      <button type="button" data-region-location aria-label="Use my location" title="Use my location">${icon("locate", 17)}</button>
+    </div>
+    <div class="region-results" ${regionOpen ? "" : "hidden"}>
+      ${items.length
+        ? items.map((item, index) => html`<button type="button" ${regionSearching ? `data-region-result="${esc(JSON.stringify(item))}"` : `data-region-id="${esc(item.id)}" data-region-name="${esc(item.name)}" data-region-district="${esc(item.district || "")}"`}>
+            <span>${esc(regionSearching ? item.label || item.path?.join(", ") || "Region" : item.local ? "Selected area · level 0" : item.level ? "Level " + item.level : "Saved / followed")}</span>
+            <b>${esc(item.name)}</b>${form.unit === (item.unit || item.id) ? icon("check", 16) : icon("chevron", 16)}
           </button>`).join("")
-        : regionResults.length
-          ? regionResults.map((item) => html`<button type="button" data-region-result="${esc(JSON.stringify(item))}">
-              <span>${esc(item.label || item.path?.join(", ") || item.district || "Region")}</span><b>${esc(item.name)}</b>${icon("chevron", 16)}
-            </button>`).join("")
-          : html`<p class="muted">${regionQuery.trim().length < 2 ? "Type at least 2 characters." : "No region found."}</p>`}
+        : html`<p class="muted">${regionSearching ? "No region found." : "Search for a region."}</p>`}
     </div>
   </div>`;
 }
@@ -135,15 +132,14 @@ async function chooseRegion(item) {
   form.unit = id;
   form.geo = {};
   regionOpen = false;
-  regionQuery = "";
+  regionSearching = false;
+  regionQuery = chosen.name;
   regionResults = [];
   persist();
   render();
   responsible();
 }
 function bindRegionPicker() {
-  document.querySelector("[data-region-open]")?.addEventListener("click", () => { regionOpen = true; render(); setTimeout(() => document.querySelector("#region-query")?.focus(), 0); });
-  document.querySelector("[data-region-close]")?.addEventListener("click", () => { regionOpen = false; render(); });
   document.querySelectorAll("[data-region-result]").forEach((button) => button.addEventListener("click", () => chooseRegion(JSON.parse(button.dataset.regionResult))));
   document.querySelectorAll("[data-region-id]").forEach((button) => button.addEventListener("click", () => chooseRegion({ id: button.dataset.regionId, name: button.dataset.regionName, district: button.dataset.regionDistrict, path: place.path?.includes(button.dataset.regionId) ? place.path : [] })));
   document.querySelector("[data-region-location]")?.addEventListener("click", async (event) => {
@@ -160,8 +156,16 @@ function bindRegionPicker() {
   const input = document.querySelector("#region-query");
   if (input) {
     let timer;
+    input.addEventListener("focus", () => {
+      regionOpen = true;
+      const results = document.querySelector(".region-results");
+      if (results) results.hidden = false;
+      input.select();
+    });
     input.addEventListener("input", async () => {
       regionQuery = input.value;
+      regionOpen = true;
+      regionSearching = true;
       clearTimeout(timer);
       timer = setTimeout(async () => {
         if (regionQuery.trim().length < 2) { regionResults = []; render(); return; }
