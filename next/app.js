@@ -33,9 +33,9 @@ import {
   selectSubtopic,
   toggleTopics,
 } from "/next/issues.js?v=21";
-import { compose, next, back, category, setPoint } from "/next/compose.js?v=20";
+import { compose, next, back, category, setPoint } from "/next/compose.js?v=21";
 import { toggle, manage } from "/next/feed.js?v=10";
-import { videos } from "/next/videos.js?v=27";
+import { videos } from "/next/videos.js?v=28";
 import { ask } from "/next/ask.js?v=6";
 import { exploreHome, placePage, placeHash, leavePlace } from "/next/place.js?v=8";
 import { startI18n, langPicker } from "/next/i18n.js?v=8";
@@ -259,13 +259,8 @@ function about() {
             community (CC0). MPs and MLAs: Digital Sansad and PRS Legislative Research (CC BY 4.0). Every record shows
             its own source and date.
           </p>
-          <a class="portal" href="https://x.com/AiEduServices" target="_blank" rel="me noopener">Follow us on X ${icon("external", 16)}</a>
+          <a class="portal" href="https://x.com/deargormint" target="_blank" rel="me noopener">Follow @deargormint on X ${icon("external", 16)}</a>
           <a class="portal" href="/privacy">Privacy ${icon("external", 16)}</a>
-          ${/DearGormintApp/.test(navigator.userAgent)
-            ? "" // donations are not offered inside the Android app (Google Play rules)
-            : html`<h3>Support</h3>
-                <p>Dear Gormint is free and open source. Donations keep the servers running.</p>
-                <a class="portal" href="https://razorpay.me/@aieduservices" target="_blank" rel="noopener">&#10084; Donate via Razorpay ${icon("external", 16)}</a>`}
         </div>`,
     ),
   );

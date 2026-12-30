@@ -519,6 +519,7 @@ export async function next() {
       const district = districtOf(data.unit, p);
       if (district) data.district = district;
       const i = await post("/v2/issues", data, { auth: true });
+      await post(`/v2/issues/${i.id}/agent`, {}, { auth: true }).catch(() => ({}));
       const anonymous = !data.asMe || !user();
       mine.add(i, anonymous);
       sessionStorage.removeItem("nx-draft");

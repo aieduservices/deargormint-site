@@ -3,7 +3,7 @@ import { user, ensure, auth } from "/next/auth.js?v=7";
 import { json, districtOf, unit } from "/next/data.js?v=4";
 import { placeAt, position } from "/next/map.js?v=7";
 import { esc, html, toast } from "/next/ui.js?v=1";
-import { uploadMedia } from "/next/compose.js?v=20";
+import { uploadMedia } from "/next/compose.js?v=21";
 import { openIssue } from "/next/issues.js?v=21";
 import { followButton, bellButton, paintBells, mine, anonymousDialog } from "/next/alerts.js?v=8";
 import { autoTranslate, translation, translated, canTranslate, translateLabel, langPicker } from "/next/i18n.js?v=8";
@@ -39,9 +39,9 @@ const TABS = [
 
 // A note from the team, pinned above the feed until the reader dismisses it.
 const PINNED = {
-  id: "ads-2026-12",
-  title: "Why there is now a small ad in the app",
-  text: "Sorry! To keep the servers running for lakhs of riders, the Android app now shows one small banner on its Home screen. It hides after 30 seconds and never appears while you ride or in this feed. Prefer no ads at all? A donation of any size helps us remove them.",
+  id: "follow-2026-12",
+  title: "Follow @deargormint on X",
+  text: "Road updates, releases and the latest from the Dear Gormint community. Follow our official account for quick updates.",
 };
 
 export function youtubeId(value) {
@@ -488,7 +488,6 @@ function chips(profile) {
 
 function timeline(root, categories, profile) {
   const personal = !!profile && (tab === "foryou" || tab === "following");
-  const inApp = document.documentElement.classList.contains("in-app");
   const pinnedHidden = localStorage.getItem("nx-pinned-" + PINNED.id) === "1";
   root.innerHTML = html`${personal
       ? html`<div class="vx-stories" aria-label="Your areas and interests">
@@ -511,8 +510,8 @@ function timeline(root, categories, profile) {
       : html`<article class="vx-card vx-pinned">
           <header class="vx-head"><span class="vx-avatar">📌</span><div><b>Pinned · Dear Gormint team</b><small>A note from us</small></div>
             <button type="button" class="vx-x" aria-label="Hide this note">×</button></header>
-          <p class="vx-text vx-full"><b>${esc(PINNED.title)}</b>${esc(inApp ? PINNED.text.replace(/ Prefer no ads at all\?.*$/, "") : PINNED.text)}</p>
-          ${inApp ? "" : html`<p class="vx-pin-link"><a href="https://razorpay.me/@aieduservices" target="_blank" rel="noopener">❤ Support Dear Gormint</a> · <a href="https://x.com/AiEduServices" target="_blank" rel="me noopener">Follow @AiEduServices on X</a></p>`}
+          <p class="vx-text vx-full"><b>${esc(PINNED.title)}</b>${esc(PINNED.text)}</p>
+          <p class="vx-pin-link"><a href="https://x.com/deargormint" target="_blank" rel="me noopener">Follow @deargormint on X</a></p>
         </article>`}
     <div class="vx-feed">${skeletons()}</div>
     <p class="vx-status" role="status"></p>
@@ -1733,6 +1732,7 @@ function reportPage(panel, categories) {
       }
       bar.style.width = "100%";
       const item = await post("/v2/issues", payload, { auth: true });
+      await post(`/v2/issues/${item.id}/agent`, {}, { auth: true }).catch(() => ({}));
       const anonymous = !payload.asMe || !user();
       mine.add(item, anonymous);
       celebrate(!anonymous);
