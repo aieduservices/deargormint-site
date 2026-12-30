@@ -35,7 +35,7 @@ import {
 } from "/next/issues.js?v=21";
 import { compose, next, back, category, setPoint } from "/next/compose.js?v=20";
 import { toggle, manage } from "/next/feed.js?v=10";
-import { videos } from "/next/videos.js?v=26";
+import { videos } from "/next/videos.js?v=27";
 import { ask } from "/next/ask.js?v=6";
 import { exploreHome, placePage, placeHash, leavePlace } from "/next/place.js?v=8";
 import { startI18n, langPicker } from "/next/i18n.js?v=8";

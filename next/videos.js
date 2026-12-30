@@ -178,6 +178,7 @@ function leave() {
 
 function placePicker(container, onChange = () => {}) {
   let selected = { id: "IN", name: "India", path: ["IN"] };
+  let query = selected.name;
   let saved = [{ ...selected, label: "Selected area · level 0" }];
   let results = [];
   let searching = false;
@@ -190,7 +191,7 @@ function placePicker(container, onChange = () => {}) {
     container.innerHTML = html`<div class="region-picker">
       <div class="region-search-line">
         <span aria-hidden="true">📍</span>
-        <input type="search" value="${esc(selected.name)}" aria-label="Search region" placeholder="Street, society, village, town, district…" autocomplete="off" />
+        <input type="search" value="${esc(query)}" aria-label="Search region" placeholder="Street, society, village, town, district…" autocomplete="off" />
         <button type="button" class="vx-locate" aria-label="Use my current location" title="Use my current location">◎</button>
       </div>
       <div class="region-results" ${open ? "" : "hidden"}>
@@ -208,22 +209,29 @@ function placePicker(container, onChange = () => {}) {
     const hint = container.querySelector(".vx-hint");
     input.onfocus = () => { open = true; input.select(); list.hidden = false; };
     input.oninput = () => {
+      query = input.value;
       open = true;
       list.hidden = false;
       searching = true;
-      const query = input.value.trim();
+      const term = query.trim();
       clearTimeout(timer);
       timer = setTimeout(async () => {
-        if (query.length < 2) { results = []; render(); return; }
+        if (term.length < 2) { results = []; render(); return; }
         try {
           if (!user()) await ensure();
-          const data = await get("/v2/places?q=" + encodeURIComponent(query), { auth: true });
+          const data = await get("/v2/places?q=" + encodeURIComponent(term), { auth: true });
           results = (data.items || []).slice(0, 12).map((item) => ({ ...item, id: item.unit || item.id, local: false }));
         } catch (error) {
           hint.textContent = error.message || "Could not search regions.";
           results = [];
         }
+        const active = document.activeElement === input;
         render();
+        if (active) {
+          const nextInput = container.querySelector("input");
+          nextInput.focus();
+          nextInput.setSelectionRange(query.length, query.length);
+        }
       }, 180);
     };
     list.onclick = async (event) => {
@@ -256,6 +264,7 @@ function placePicker(container, onChange = () => {}) {
     try { chosen = await unit(id, { id, name: item.name, district, path: item.path }); }
     catch { chosen = { ...item, id, district, path: item.path?.length ? item.path : [id] }; }
     selected = { ...chosen, id, name: chosen.name || item.name || id, district, path: chosen.path || item.path || [id] };
+    query = selected.name;
     open = false;
     searching = false;
     results = [];
