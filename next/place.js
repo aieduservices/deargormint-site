@@ -4,6 +4,7 @@ import { unit as findUnit, json } from "/next/data.js?v=4";
 import { position, placeAt, select } from "/next/map.js?v=7";
 import { issueCard } from "/next/issues.js?v=20";
 import { tipForm } from "/next/research.js?v=3";
+import { ensure, user } from "/next/auth.js?v=7";
 
 /*
  * Explore: search first. A place page shows who is responsible in all three branches, public works, posts and news.
@@ -156,7 +157,8 @@ export function exploreHome(panel) {
     status.textContent = "";
     if (q.trim().length < 2) return show([]);
     try {
-      const data = await get("/v2/places?q=" + encodeURIComponent(q.trim()));
+      if (!user()) await ensure();
+      const data = await get("/v2/places?q=" + encodeURIComponent(q.trim()), { auth: true });
       if (mine !== request) return;
       show(data.items || []);
       if (!data.items?.length) status.textContent = "No place found. Add the district or state, e.g. “Khan Road, Hazaribagh”.";
@@ -425,6 +427,7 @@ function news(list = []) {
 let mapOpen = false;
 
 export async function placePage(panel, id, district = "", road = "") {
+  if (!user()) await ensure();
   panel.innerHTML = html`<div class="px"><div class="skeleton"><i></i><i></i><i></i></div></div>`;
   const hint = JSON.parse(sessionStorage.getItem("nx-place-" + id) || "null");
   let data;
@@ -432,7 +435,7 @@ export async function placePage(panel, id, district = "", road = "") {
     const query = new URLSearchParams({ unit: id });
     if (district) query.set("district", district);
     if (road) query.set("road", road);
-    data = await get("/v2/explore?" + query);
+    data = await get("/v2/explore?" + query, { auth: true });
   } catch (error) {
     panel.innerHTML = html`<div class="px">
       <a class="px-back" href="#/explore">← Search another place</a>

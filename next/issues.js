@@ -656,12 +656,12 @@ function mine(item) {
 
 /** Replaces the responsible card with the officer of the post's topic department (e.g. SP for police) when known. */
 async function departmentOfficer(item) {
-  if (!item.cat || !item.unit) return;
+  if (!item.cat || !item.unit || !user()) return;
   try {
     const query = new URLSearchParams({ unit: item.unit });
     const district = item.district || districtOf(item.unit, item.path || []);
     if (district) query.set("district", district);
-    const directory = await get("/v2/directory?" + query);
+    const directory = await get("/v2/directory?" + query, { auth: true });
     const dept = (directory.departments || []).find((d) => d.cat === item.cat);
     const entries = dept?.entries || [];
     const officer = entries.find((e) => e.email || e.phone) || entries.find((e) => e.person || e.org);

@@ -114,7 +114,8 @@ function regionSelector() {
 async function chooseRegion(item) {
   let result = item;
   if (!result.unit && !result.path?.length && result.name) {
-    const matches = await get("/v2/places?q=" + encodeURIComponent(result.name)).catch(() => ({ items: [] }));
+    await ensure();
+    const matches = await get("/v2/places?q=" + encodeURIComponent(result.name), { auth: true }).catch(() => ({ items: [] }));
     result = (matches.items || []).find((x) => x.unit === item.id) || (matches.items || [])[0] || result;
   }
   const id = result.unit || result.id;
@@ -169,7 +170,8 @@ function bindRegionPicker() {
       clearTimeout(timer);
       timer = setTimeout(async () => {
         if (regionQuery.trim().length < 2) { regionResults = []; render(); return; }
-        const found = await get("/v2/places?q=" + encodeURIComponent(regionQuery.trim())).catch(() => ({ items: [] }));
+        await ensure();
+        const found = await get("/v2/places?q=" + encodeURIComponent(regionQuery.trim()), { auth: true }).catch(() => ({ items: [] }));
         regionResults = found.items || [];
         render();
         document.querySelector("#region-query")?.focus();
@@ -497,7 +499,7 @@ export async function next() {
     ].slice(0, 5);
   if (step === 4) {
     try {
-      if (form.visibility === "private") await ensure();
+      await ensure();
       const p = place.path || [];
       const data = {
         title: form.title,
