@@ -181,13 +181,17 @@
 .dept-label { display: block; color: #a8f0c0 !important; font-weight: 700; }
 .dept-contact { display: flex; flex-wrap: wrap; gap: 8px; margin: 6px 0 2px; }
 .dept-contact a { padding: 5px 12px; border: 1px solid #3a484c; border-radius: 99px; color: var(--amber); font-size: 12px; font-weight: 700; text-decoration: none; }
-.who { margin: 14px 0; }
+.who { margin: 10px 0; }
+.who h3 { margin: 0 0 6px; font-size: 13px; }
 .who h4 { margin: 12px 0 6px; color: var(--muted, #a0a7a8); font-size: 12px; text-transform: uppercase; letter-spacing: .05em; }
-.who ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
-.who li { display: grid; gap: 2px; padding: 10px 12px; border: 1px solid var(--line, #292e32); border-radius: 10px; overflow-wrap: anywhere; }
+.who ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.who li { display: grid; gap: 2px; padding: 8px 10px; border: 1px solid var(--line, #292e32); border-radius: 10px; overflow-wrap: anywhere; }
 .who li small { color: var(--muted, #a0a7a8); }
 .who li a { color: #a8f0c0; text-decoration: none; padding: 3px 0; }
+.who .who-brief li { display: flex; align-items: center; gap: 6px; padding: 4px 10px; }
+.who .who-text { flex: 1; min-width: 0; display: grid; font-size: 13px; }
+.who .who-text small { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.who .who-brief a { padding: 6px 8px; font-size: 16px; }
 .who-head { display: flex; flex-wrap: wrap; gap: 8px; align-items: baseline; }
 .who-head em { font-style: normal; font-size: 11px; padding: 1px 8px; border-radius: 99px; border: 1px solid #4fd27b; color: #a8f0c0; }
-.who details summary { cursor: pointer; padding: 8px 0; color: #a8f0c0; }
-.who details ul { margin-top: 4px; }
+.who details summary { cursor: pointer; padding: 8px 0 4px; color: #a8f0c0; font-size: 13px; }

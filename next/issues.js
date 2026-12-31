@@ -8,7 +8,7 @@ import { asMeSwitch, guestTag } from "/next/anon.js?v=7";
 import { showGeo } from "/next/map.js?v=7";
 import { followButton, viewed, remember } from "/next/alerts.js?v=12";
 import { autoTranslate, translation, translated, canTranslate, translateLabel } from "/next/i18n.js?v=10";
-import { responsible, whoPanel } from "/next/who.js?v=1";
+import { responsible, whoPanel } from "/next/who.js?v=2";
 
 let active;
 let myHandle;
