@@ -30,7 +30,7 @@ function person(row) {
 function first(branches) {
   const office = branches.executive || [];
   const best = office.find((r) => r.main && (r.phone || r.email)) || office[0];
-  return [best, (branches.legislative || [])[0]].filter(Boolean);
+  return [best, (branches.legislative || []).find((r) => !r.maybe)].filter(Boolean);
 }
 
 function brief(row) {
