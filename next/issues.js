@@ -1,17 +1,19 @@
 import { html } from "/next/ui.js?v=1";
 import { get, post, del, scope, mediaUrl, deleteKeys, removeItem } from "/next/api.js?v=16";
-import { esc, empty, skeleton, ago, toast, sheet, closeSheet, source, follow, syncFollows } from "/next/ui.js?v=1";
+import { esc, empty, skeleton, ago, toast, sheet, closeSheet, follow, syncFollows } from "/next/ui.js?v=1";
 import { icon } from "/next/icons.js?v=1";
 import { json, unit as findUnit, districtOf, unitType } from "/next/data.js?v=4";
 import { user } from "/next/auth.js?v=7";
 import { asMeSwitch, guestTag } from "/next/anon.js?v=7";
 import { showGeo } from "/next/map.js?v=7";
-import { followButton, viewed, remember } from "/next/alerts.js?v=11";
-import { autoTranslate, translation, translated, canTranslate, translateLabel } from "/next/i18n.js?v=9";
+import { followButton, viewed, remember } from "/next/alerts.js?v=12";
+import { autoTranslate, translation, translated, canTranslate, translateLabel } from "/next/i18n.js?v=10";
+import { responsible, whoPanel } from "/next/who.js?v=1";
 
 let active;
 let myHandle;
 let commentsData = [];
+let who = null;
 let currentUnit;
 let currentPath;
 let currentRoot;
@@ -330,6 +332,8 @@ export async function openIssue(id) {
   try {
     const item = await get("/v2/issues/" + encodeURIComponent(id), user() ? { auth: true } : {});
     active = item;
+    who = null;
+    const asked = responsible(item.id);
     const places = await placeNames(item);
     if (user()) {
       try {
@@ -377,21 +381,7 @@ export async function openIssue(id) {
             : ""}${media(
             item,
           )}
-          <div class="responsible">
-            <span>${icon("people", 22)}</span>
-            <div>
-              <strong>${esc(item.responsible?.org?.name || "No open data yet")}</strong
-              ><small
-                >${esc(
-                  [item.responsible?.person?.name, item.responsible?.person?.role].filter(Boolean).join(", ") ||
-                    "Responsible organisation",
-                )}</small
-              >${source({
-                name: item.responsible?.basis,
-                url: item.responsible?.url,
-              })}
-            </div>
-          </div>
+          <div id="who"></div>
           <div class="issue-tags">${tagButtons(item, places)}</div>
           <h3>Discussion</h3>
           <p class="muted">People who live closest to this place appear first.</p>
@@ -423,10 +413,15 @@ export async function openIssue(id) {
         .then((profile) => syncFollows(profile.subs || [], profile.subLabels || {}))
         .catch(() => {});
     showGeo(item.geo);
-    departmentOfficer(item);
     remember(item);
     postTranslation(item);
+    who = await asked;
+    const panel = document.querySelector("#sheet #who");
+    if (panel && active?.id === item.id) panel.innerHTML = whoPanel(who);
     await comments(item);
+    // Until the assistant has drafted its email, the panel itself writes to everyone listed.
+    if (panel && who?.mail?.to?.length && !commentsData.some((c) => c.draft))
+      panel.insertAdjacentHTML("beforeend", html`<a class="primary" href="${esc(mailto(who.mail))}">Open email app</a>`);
     viewed(item);
     document.querySelector("#comment-form").onsubmit = async (event) => {
       event.preventDefault();
@@ -654,35 +649,6 @@ function mine(item) {
   return (!!myHandle && item.author?.handle === myHandle) || !!deleteKeys.get(item.id);
 }
 
-/* ---------- The post topic's department officer ---------- */
-
-/** Replaces the responsible card with the officer of the post's topic department (e.g. SP for police) when known. */
-async function departmentOfficer(item) {
-  if (!item.cat || !item.unit || !user()) return;
-  try {
-    const query = new URLSearchParams({ unit: item.unit });
-    const district = item.district || districtOf(item.unit, item.path || []);
-    if (district) query.set("district", district);
-    const directory = await get("/v2/directory?" + query, { auth: true });
-    const dept = (directory.departments || []).find((d) => d.cat === item.cat);
-    const entries = dept?.entries || [];
-    const officer = entries.find((e) => e.email || e.phone) || entries.find((e) => e.person || e.org);
-    const card = document.querySelector("#sheet .responsible");
-    if (!officer || !card || active?.id !== item.id) return;
-    const sources = (officer.sources || []).map(safeHttps).filter(Boolean);
-    card.classList.add("dept-officer");
-    card.querySelector("div").innerHTML = html`<small class="dept-label">${esc(dept.label || "Department")}</small>
-      <strong>${esc(officer.label || officer.role || "")}${officer.org ? html`, <span>${esc(officer.org)}</span>` : ""}</strong>
-      ${officer.person ? html`<small translate="no">${esc(officer.person)}</small>` : ""}
-      <small>Contact details stay in the directory and email draft.</small>
-      ${sources.length
-        ? html`<small class="source">${sources.map((u) => html`<a href="${esc(u)}" target="_blank" rel="noopener nofollow" translate="no">${esc(new URL(u).hostname)}</a>`).join(" · ")}</small>`
-        : ""}`;
-  } catch {
-    // The open-data card stays.
-  }
-}
-
 /* ---------- Translation ---------- */
 
 /** Swaps an element between its original and translated text with a "Show original" toggle. */
@@ -756,7 +722,11 @@ function agentLine(item) {
   return line ? html`<p class="agent-line">${line}</p>` : "";
 }
 
-function draftCard(draft, item, comment) {
+/** A resident's email goes to everyone who is responsible, with their names and numbers under the letter. */
+const full = (draft) => (who?.member && who.mail ? { ...draft, ...who.mail } : draft);
+
+function draftCard(saved, item, comment) {
+  const draft = full(saved);
   const authority = draft.authority || {};
   const sources = (authority.sources || []).map((url) => [url, safeHttps(url)]).filter(([, url]) => url);
   const sent = item.agent?.state === "sent" || item.agent?.state === "resolved";
@@ -780,17 +750,8 @@ function draftCard(draft, item, comment) {
     </div>
     ${emails(draft.to).length
       ? ""
-      : html`<p class="draft-help"><span>Our researchers are finding this office’s email.</span>${(draft.calls || []).length ? html` <span>Until then, call the numbers below.</span>` : ""}</p>`}
-    ${calls(draft.calls)}
-    ${authority.org || authority.role
-      ? html`<p class="draft-authority">
-          <b translate="no">${esc(authority.org || "")}</b>
-          ${authority.role ? html`<span>${esc(authority.role)}</span>` : ""}
-          ${authority.person ? html`<span translate="no">${esc(authority.person)}</span>` : ""}
-          ${authority.phone ? html`<a href="tel:${esc(authority.phone.replace(/[^\d+]/g, ""))}" translate="no">${esc(authority.phone)}</a>` : ""}
-          ${safeHttps(authority.portal) ? html`<a href="${esc(safeHttps(authority.portal))}" target="_blank" rel="noopener">Grievance portal ↗</a>` : ""}
-        </p>`
-      : ""}
+      : html`<p class="draft-help"><span>Our researchers are finding this office’s email.</span>${who?.member ? html` <span>Until then, call the people listed above.</span>` : ""}</p>`}
+    ${safeHttps(authority.portal) ? html`<p class="draft-authority"><a href="${esc(safeHttps(authority.portal))}" target="_blank" rel="noopener">Grievance portal ↗</a></p>` : ""}
     ${sources.length
       ? html`<small class="draft-sources"
           >Sources:
@@ -821,26 +782,6 @@ function chips(list, levels = []) {
       return html`<span class="lv-chip">${level?.label ? html`<small>${esc(level.label)}</small>` : ""}<span translate="no">${esc(email)}</span></span>`;
     })
     .join("");
-}
-
-function calls(list) {
-  const rows = (Array.isArray(list) ? list : []).filter((c) => /\d{6,}/.test(String(c.phone || "").replace(/\D/g, "")));
-  if (!rows.length) return "";
-  return html`<div class="draft-calls">
-    <p><b>📞 Call</b> <span>Also call them — a call plus an email gets faster action.</span></p>
-    <ul>
-      ${rows
-        .map(
-          (c) => html`<li>
-            <a class="call" href="tel:${esc(String(c.phone).replace(/[^\d+]/g, ""))}">📞 Call</a>
-            <span><b>${esc(c.label || c.role || "")}</b>
-              <small>${[c.person ? html`<span translate="no">${esc(c.person)}</span>` : "", c.org ? esc(c.org) : ""].filter(Boolean).join(" · ")}</small>
-              <small translate="no">${esc(c.phone)}</small></span>
-          </li>`,
-        )
-        .join("")}
-    </ul>
-  </div>`;
 }
 
 function safeHttps(value) {
@@ -892,7 +833,7 @@ async function assistantAction(event, item) {
   const sent = event.target.closest("[data-draft-sent]");
   const comment = commentsData.find((c) => c.id === (copy || sent)?.dataset[copy ? "draftCopy" : "draftSent"]);
   if (!comment?.draft) return;
-  const draft = comment.draft;
+  const draft = full(comment.draft);
   if (copy) {
     const text = ["To: " + emails(draft.to).join(", "), emails(draft.cc).length ? "Cc: " + emails(draft.cc).join(", ") : "", "Subject: " + (draft.subject || ""), "", draft.body || ""]
       .filter((line, i) => line || i === 3)

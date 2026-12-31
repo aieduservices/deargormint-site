@@ -3,10 +3,10 @@ import { user, ensure, auth } from "/next/auth.js?v=7";
 import { json, districtOf, unit } from "/next/data.js?v=4";
 import { placeAt, position } from "/next/map.js?v=7";
 import { esc, html, toast } from "/next/ui.js?v=1";
-import { uploadMedia } from "/next/compose.js?v=24";
-import { openIssue } from "/next/issues.js?v=24";
-import { followButton, bellButton, paintBells, mine, anonymousDialog } from "/next/alerts.js?v=11";
-import { autoTranslate, translation, translated, canTranslate, translateLabel, langPicker } from "/next/i18n.js?v=9";
+import { uploadMedia } from "/next/compose.js?v=25";
+import { openIssue } from "/next/issues.js?v=25";
+import { followButton, bellButton, paintBells, mine, anonymousDialog } from "/next/alerts.js?v=12";
+import { autoTranslate, translation, translated, canTranslate, translateLabel, langPicker } from "/next/i18n.js?v=10";
 import { guestTag } from "/next/anon.js?v=7";
 import { here, hereSwitch } from "/next/here.js?v=1";
 
