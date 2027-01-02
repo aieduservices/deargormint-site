@@ -512,7 +512,7 @@ function timeline(root, categories, profile) {
           <header class="vx-head"><span class="vx-avatar">📌</span><div><b>Pinned · Dear Gormint team</b><small>A note from us</small></div>
             <button type="button" class="vx-x" aria-label="Hide this note">×</button></header>
           <p class="vx-text vx-full"><b>${esc(PINNED.title)}</b>${esc(PINNED.text)}</p>
-          <p class="vx-pin-link"><a href="https://x.com/deargormint" target="_blank" rel="me noopener">Follow @deargormint on X</a></p>
+          <p class="vx-pin-link"><a href="https://x.com/deargormint" target="_blank" rel="me noopener">Follow @deargormint on X</a> · <a href="https://www.instagram.com/deargormint" target="_blank" rel="me noopener">Instagram</a></p>
         </article>`}
     <div class="vx-feed">${skeletons()}</div>
     <p class="vx-status" role="status"></p>

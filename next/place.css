@@ -68,6 +68,14 @@
 .px-road { margin: 0 0 4px; color: #ffd28a; font-weight: 600; }
 .px-stats { margin: 0 0 14px; color: #c4cccd; font-size: 13px; }
 .px-head-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 18px; }
+.px-rate-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.px-rate-card { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 10px 4px; border: 1px solid #2f383c; border-radius: 14px; background: #1b1f22; text-align: center; font-size: 13px; }
+.px-score { color: var(--amber); font: 800 18px var(--font); }
+.px-rate-card small, .px-rate-note { color: #a7adad; font-size: 11px; }
+.px-stars { display: flex; justify-content: center; width: 100%; }
+.px-stars button { flex: 0 1 26px; min-width: 0; padding: 6px 0; border: 0; background: none; color: #4a5559; font-size: 19px; cursor: pointer; }
+.px-stars button[aria-pressed="true"] { color: var(--amber); }
+.px-rate-note { margin: 6px 0 16px; }
 .px-report {
   flex: 1 1 220px;
   min-height: 52px;

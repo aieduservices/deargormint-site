@@ -35,9 +35,9 @@ import {
 } from "/next/issues.js?v=26";
 import { compose, next, back, category, setPoint } from "/next/compose.js?v=26";
 import { toggle, manage } from "/next/feed.js?v=14";
-import { videos } from "/next/videos.js?v=33";
+import { videos } from "/next/videos.js?v=34";
 import { ask } from "/next/ask.js?v=6";
-import { exploreHome, placePage, placeHash, leavePlace } from "/next/place.js?v=12";
+import { exploreHome, placePage, placeHash, leavePlace } from "/next/place.js?v=13";
 import { startI18n, langPicker } from "/next/i18n.js?v=10";
 import { startAlerts, bellButton } from "/next/alerts.js?v=12";
 let selected = { id: "IN", name: "India", path: ["IN"] },
@@ -260,6 +260,7 @@ function about() {
             its own source and date.
           </p>
           <a class="portal" href="https://x.com/deargormint" target="_blank" rel="me noopener">Follow @deargormint on X ${icon("external", 16)}</a>
+          <a class="portal" href="https://www.instagram.com/deargormint" target="_blank" rel="me noopener">Instagram @deargormint ${icon("external", 16)}</a>
           <a class="portal" href="/privacy">Privacy ${icon("external", 16)}</a>
         </div>`,
     ),

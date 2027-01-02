@@ -1,4 +1,4 @@
-import { get } from "/next/api.js?v=16";
+import { get, put } from "/next/api.js?v=16";
 import { html, esc, toast, money } from "/next/ui.js?v=1";
 import { unit as findUnit, json } from "/next/data.js?v=4";
 import { position, placeAt, select } from "/next/map.js?v=7";
@@ -426,6 +426,51 @@ function news(list = []) {
 
 let mapOpen = false;
 
+const RATED = [
+  ["mla", "🏛️", "MLA"],
+  ["executive", "🏢", "Executive"],
+  ["judiciary", "⚖️", "Judiciary"],
+];
+
+/** Readers' stars for the three branches here, with the posts each has been assigned and has solved. */
+async function ratings(box, unit, district) {
+  let info;
+  const paint = () => {
+    box.innerHTML = html`<div class="px-rate-grid">${RATED.map(([key, icon, name]) => {
+        const b = info.branches[key];
+        return html`<div class="px-rate-card">
+          <b>${icon} ${name}</b>
+          <span class="px-score">${b.rating ? `${b.rating.toFixed(1)} ★` : "Not rated"}</span>
+          <small>${b.votes} ${b.votes === 1 ? "vote" : "votes"}</small>
+          <span class="px-stars" role="group" aria-label="Your rating for ${name}">${[1, 2, 3, 4, 5]
+            .map((n) => `<button type="button" data-branch="${key}" data-stars="${n}" aria-label="${n} of 5" aria-pressed="${n <= b.mine}">★</button>`)
+            .join("")}</span>
+          <small>${b.assigned} assigned · ${b.solved} solved</small>
+        </div>`;
+      }).join("")}</div>
+      <p class="px-rate-note">Tap a star to rate. Assigned counts posts here: all for the MLA, all but court matters for the executive, court matters for the judiciary.</p>`;
+  };
+  box.onclick = async (event) => {
+    const star = event.target.closest("[data-stars]");
+    if (!star) return;
+    star.disabled = true;
+    try {
+      info = await put("/v2/ratings", { unit, district, branch: star.dataset.branch, stars: Number(star.dataset.stars) }, { auth: true });
+      paint();
+      toast("Rating saved.");
+    } catch (error) {
+      star.disabled = false;
+      toast(error.message);
+    }
+  };
+  try {
+    info = await get("/v2/ratings?" + new URLSearchParams({ unit, ...(district ? { district } : {}) }), { auth: true });
+    paint();
+  } catch {
+    box.hidden = true;
+  }
+}
+
 export async function placePage(panel, id, district = "", road = "") {
   if (!user()) await ensure();
   panel.innerHTML = html`<div class="px"><div class="skeleton"><i></i><i></i><i></i></div></div>`;
@@ -471,6 +516,7 @@ export async function placePage(panel, id, district = "", road = "") {
         <button type="button" class="px-map-toggle" aria-pressed="false">🗺️ Show on map</button>
       </div>
     </header>
+    <section class="px-rate" aria-label="Rate the MLA, executive and judiciary"></section>
     ${BRANCHES.map((b) => branch(b, data.directory) + (b[0] === "executive" ? departments(data.directory, topics, open) : "")).join("")}
     <section class="px-section"><h2><span aria-hidden="true">🏗️</span> Public works</h2>${works(data.works)}</section>
     <section class="px-section"><h2><span aria-hidden="true">📣</span> Posts here</h2>
@@ -488,6 +534,7 @@ export async function placePage(panel, id, district = "", road = "") {
   };
   // Reader tips on every card (also on department cards drawn later) and the department chips.
   const dist = district || place.district || "";
+  ratings(panel.querySelector(".px-rate"), place.unit, dist);
   const depts = panel.querySelector(".px-depts");
   panel.querySelector(".px").addEventListener("click", (event) => {
     const tip = event.target.closest("[data-tip]");
